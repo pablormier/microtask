@@ -3,7 +3,7 @@
   position: fixed;
   z-index: 60;
   width: 20.5rem;
-  max-width: calc(100vw - 24px);
+  max-width: calc(100% - 24px);
   padding: 10px 12px;
   border: 1px solid var(--mt-border);
   border-radius: var(--mt-radius-md);
@@ -11,7 +11,7 @@
   box-shadow: var(--mt-shadow-dialog);
   color: var(--mt-text);
   font-family: var(--mt-font-family-sans);
-  pointer-events: auto;
+  overflow: auto;
   line-height: 1.35;
 }
 

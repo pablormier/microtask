@@ -131,8 +131,7 @@ function taskBoard() {
     shortcutsOpen: false,
     detailReturnFocus: null,
     hoverCard: null,
-    hoverDisplayCard: null,
-    hoverPos: { top: 0, left: 0, placeAbove: false },
+    hoverPos: null,
     hoverTimer: null,
     hoverTarget: null,
     now: Date.now(),
@@ -211,7 +210,10 @@ function taskBoard() {
         this.$watch("selected", () => this.updatePageTitle());
       }
       this.updatePageTitle();
-      window.addEventListener("scroll", () => this.clearHoverCard(), { passive: true, capture: true });
+      window.addEventListener("scroll", event => {
+        if (event.target !== this.$refs.cardPopover) this.clearHoverCard();
+      }, { passive: true, capture: true });
+      window.addEventListener("resize", () => this.clearHoverCard());
       window.addEventListener("keydown", event => {
         if (this.memberChanging) return;
         this.handleQuickSearchShortcut(event);

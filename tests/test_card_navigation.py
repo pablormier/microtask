@@ -198,31 +198,39 @@ console.log(JSON.stringify({modified, blank, idBefore, normal, opened:app.select
         result = self.run_navigation(r"""
 (async () => {
   const app = makeApp(); app.select(data[0]);
+  document.documentElement.clientWidth = 390;
+  document.documentElement.clientHeight = 650;
+  let afterRender;
+  app.$nextTick = callback => { afterRender = callback; };
+  app.$refs.cardPopover = {
+    getBoundingClientRect() { return { width: 350, height: 240 }; }
+  };
   const href = referenceHref(data[1]);
   const link = {
     target: '',
     getAttribute() { return href; },
-    getBoundingClientRect() { return { top: 100, bottom: 120, left: 50, right: 100 }; },
+    getBoundingClientRect() { return { top: 428, bottom: 448, left: 310, right: 360 }; },
     contains(el) { return el === link; },
     closest(selector) { return selector.includes('mt-card-') ? link : null; }
   };
   app.onReferenceHover({ target: link });
   await new Promise(r => setTimeout(r, 200));
-  const hovered = {
-    hasCard: Boolean(app.hoverCard),
-    id: app.hoverCard ? app.hoverCard.id : null,
-    top: app.hoverPos.top,
-    left: app.hoverPos.left,
-    placeAbove: app.hoverPos.placeAbove
-  };
+  const beforeRender = app.hoverPos;
+  afterRender();
+  const hovered = { id: app.hoverCard?.id, pos: app.hoverPos };
+  app.onReferenceLeave({ target: link, relatedTarget: null });
+  app.onReferenceHover({ target: link });
+  await new Promise(r => setTimeout(r, 160));
+  const kept = Boolean(app.hoverCard);
   app.onReferenceLeave({ target: link, relatedTarget: null });
   await new Promise(r => setTimeout(r, 160));
-  const cleared = Boolean(app.hoverCard);
-  console.log(JSON.stringify({ hovered, cleared }));
+  console.log(JSON.stringify({ beforeRender, hovered, kept, cleared: !app.hoverCard && !app.hoverPos }));
 })();
 """)
         self.assertEqual(result, {
-            "hovered": {"hasCard": True, "id": "note-b", "top": 126, "left": 50, "placeAbove": False},
-            "cleared": False,
+            "beforeRender": None,
+            "hovered": {"id": "note-b", "pos": {"top": 182, "left": 28, "maxHeight": 410}},
+            "kept": True,
+            "cleared": True,
         })
 

@@ -199,9 +199,9 @@ function createDetailController() {
     onReferenceHover(event) {
       const link = event.target.closest('a[href^="#mt-card-"]');
       if (!link) return;
-      if (this.hoverTarget === link && this.hoverCard) return;
 
       this.cancelHoverTimer();
+      if (this.hoverTarget === link && this.hoverCard) return;
       this.hoverTimer = setTimeout(() => {
         let id;
         try { id = decodeURIComponent(link.getAttribute("href").slice("#mt-card-".length)); }
@@ -211,9 +211,14 @@ function createDetailController() {
         if (!card) return;
 
         this.hoverTarget = link;
-        this.hoverPos = this.computeHoverPos(link);
-        this.hoverDisplayCard = card;
+        this.hoverPos = null;
         this.hoverCard = card;
+        // Measure the rendered preview while it is still invisible.
+        this.$nextTick(() => {
+          if (this.hoverTarget === link && this.$refs.cardPopover) {
+            this.hoverPos = this.computeHoverPos(link, this.$refs.cardPopover);
+          }
+        });
       }, 150);
     },
 
@@ -222,8 +227,7 @@ function createDetailController() {
       if (!link) return;
       if (event.relatedTarget && link.contains(event.relatedTarget)) return;
 
-      const popover = typeof document !== "undefined" && typeof document.querySelector === "function"
-        ? document.querySelector(".mt-card-popover") : null;
+      const popover = this.$refs.cardPopover;
       if (popover && event.relatedTarget && popover.contains(event.relatedTarget)) return;
 
       if (event.relatedTarget && event.relatedTarget.closest && event.relatedTarget.closest('a[href^="#mt-card-"]')) {
@@ -255,27 +259,23 @@ function createDetailController() {
       this.cancelHoverTimer();
       this.hoverCard = null;
       this.hoverTarget = null;
+      this.hoverPos = null;
     },
 
-    computeHoverPos(link) {
+    computeHoverPos(link, popover) {
       const rect = link.getBoundingClientRect();
-      const popoverWidth = 328;
-      const winWidth = typeof window !== "undefined" && window.innerWidth ? window.innerWidth : 1024;
-      const winHeight = typeof window !== "undefined" && window.innerHeight ? window.innerHeight : 768;
-
-      let left = rect.left;
-      if (left + popoverWidth > winWidth - 12) {
-        left = Math.max(12, winWidth - popoverWidth - 12);
-      }
-      if (left < 12) left = 12;
-
-      const spaceBelow = winHeight - rect.bottom;
-      const placeAbove = spaceBelow < 190 && rect.top > spaceBelow;
+      const { width, height } = popover.getBoundingClientRect();
+      const margin = 12;
+      const gap = 6;
+      const spaceBelow = document.documentElement.clientHeight - margin - rect.bottom - gap;
+      const spaceAbove = rect.top - gap - margin;
+      const placeAbove = height > spaceBelow && spaceAbove > spaceBelow;
+      const maxHeight = Math.max(0, placeAbove ? spaceAbove : spaceBelow);
 
       return {
-        top: placeAbove ? Math.round(rect.top - 6) : Math.round(rect.bottom + 6),
-        left: Math.round(left),
-        placeAbove,
+        top: placeAbove ? rect.top - gap - Math.min(height, maxHeight) : rect.bottom + gap,
+        left: Math.max(margin, Math.min(rect.left, document.documentElement.clientWidth - margin - width)),
+        maxHeight,
       };
     },
 
