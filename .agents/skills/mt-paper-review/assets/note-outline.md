@@ -1,45 +1,29 @@
-[Verified citation and source link or uploaded filename. Mark missing
-bibliographic details rather than filling them from memory.]
+[Verified citation and source link or filename; note any missing details]
 
 ## Elevator pitch & key lesson
 
-[One short, jargon-free paragraph: what is genuinely interesting, surprising, or
-transferable from this paper (not an abstract summary or "another method for X"),
-plus the main cautionary lesson if any. If nothing is surprising, say so plainly.]
+[1-paragraph plain-language pitch and cautionary lesson, if any]
 
 ## Paper map
 
-[Plain-language summary of paper type, the problem it solves, main contribution,
-and headline claims. Keep readable and uncluttered.]
+[Paper type, problem, main contribution, headline claims, and key uncertainties]
 
 ## Data and evaluation
 
-[Compact table: dataset, scale & source, role in paper, and key baselines.
-Avoid cramming exhaustive metric lists or feature/gene names into table cells.]
+[Compact table: dataset, scale & source, role in paper, and key baselines]
 
-## Core mechanism
+## How it actually works
 
-[Include for methods papers: brief, intuitive explanation of how the method
-works, using a concrete example and only the essential equations needed to
-understand the critique below.]
+[Intuitive walkthrough of one concrete iteration, then essential formal/math details; park secondary engineering/scalability technicalities]
 
 ## Critical assessment and falsification tests
 
-[Most consequential assumptions and weaknesses, why they matter, and the
-simplest baseline or test to falsify each claim. For methods papers, include a
-simple, strong alternative baseline that could replace or rival the method, and
-whether the paper tested it. Clearly separate paper statements from your own
-assessment.]
+[Weakest assumption, incoherences/math flaws or reward shortcuts, cheapest decisive falsification test, and strong alternative baseline]
 
 ## Code audit
 
-[Include when code is available: inspected repository version/commit and only
-the paper-vs-code discrepancies, bugs, or missing components that affect
-validity or reproducibility.]
+[When code is available: inspected version/commit and substantive bugs, math mismatches, or paper-vs-code discrepancies]
 
 ## Context and related work
 
-[Include when relevant: closely related prior or concurrent papers, omitted
-baselines, or known critiques found via verified search, plus links to related
-microtask cards or past paper reviews. Keep external findings clearly separated
-from the paper's own claims.]
+[Verified related work, omitted baselines, critiques, and @refs to related cards]
