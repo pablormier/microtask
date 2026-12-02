@@ -142,7 +142,6 @@
             <div class="mt-filter-control">
               <button type="button" class="mt-button mt-button-compact mt-filter-chip" :disabled="!ready"
                       aria-haspopup="listbox" :aria-expanded="String(pickerOpen(facet.key))" :aria-controls="'mt-filter-' + facet.key + '-options'"
-                      :aria-activedescendant="pickerOpen(facet.key) && picker.navigated && pickerRows(facet.key).length ? 'mt-filter-' + facet.key + '-option-' + picker.active : null"
                       @click="toggleFilterMenu(facet.key, $event)">
                 <span class="mt-filter-summary" x-text="facet.summary"></span>
                 <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m7 10 5 5 5-5"/></svg>
@@ -153,7 +152,8 @@
               </button>
             </div>
             <div class="mt-card-menu-items mt-menu-start mt-filter-menu" x-show="pickerOpen(facet.key)" x-cloak>
-              <input class="mt-field mt-field-compact" type="search" autocomplete="off" x-show="facet.search"
+              <input class="mt-field mt-field-compact" type="search" role="combobox" autocomplete="off" x-show="facet.search"
+                     :aria-expanded="String(pickerOpen(facet.key))" :aria-controls="'mt-filter-' + facet.key + '-options'"
                      :aria-label="'Narrow ' + facet.label.toLowerCase()" :placeholder="'Find ' + facet.label.toLowerCase()"
                      :aria-activedescendant="pickerOpen(facet.key) && picker.navigated && pickerRows(facet.key).length ? 'mt-filter-' + facet.key + '-option-' + picker.active : null"
                      :value="picker.query" @input.stop="setPickerQuery(facet.key, $event.target.value)">
@@ -169,7 +169,7 @@
                     <span class="mt-picker-count" x-show="row.count" x-text="row.count" :title="row.count === 1 ? '1 card' : row.count + ' cards'"></span>
                   </li>
                 </template>
-                <li class="mt-picker-empty" x-show="!pickerRows(facet.key).length">No matches.</li>
+                <li class="mt-picker-empty" role="presentation" x-show="!pickerRows(facet.key).length">No matches.</li>
               </ul>
             </div>
           </div>

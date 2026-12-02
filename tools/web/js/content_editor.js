@@ -61,6 +61,7 @@ function createContentEditor() {
     unsavedBase: "",
     tab: "write",
     saving: false,
+    reloading: false,
     conflict: false,
     error: "",
     ...zenWorkspaceMethods({
@@ -133,10 +134,7 @@ function createContentEditor() {
         this.unsavedBase = "";
       }
       this.tab = "write";
-      this.zen = false;
-      this.zenView = "write";
-      this.zenMetaOpen = false;
-      this.previewHtml = "";
+      this.destroyZenWorkspace();
       this.conflict = false;
       this.error = "";
       ctx.clearStatus();
@@ -152,6 +150,8 @@ function createContentEditor() {
         this.conflict = true;
         this.error = STALE_UNSAVED_MESSAGE;
       }
+      this.unsavedOffer = "";
+      this.unsavedBase = "";
       this.persist();
       this.schedulePreview(ctx);
     },
@@ -164,11 +164,13 @@ function createContentEditor() {
 
     persist() {
       if (!this.open) return;
-      this.unsavedOffer = "";
-      this.unsavedBase = "";
       if (this.text === this.original) {
-        clearCardUnsavedText(this.workspaceKey, this.cardId);
+        if (!this.unsavedOffer) {
+          clearCardUnsavedText(this.workspaceKey, this.cardId);
+        }
       } else {
+        this.unsavedOffer = "";
+        this.unsavedBase = "";
         writeCardUnsaved(this.workspaceKey, this.cardId, this.text, this.contentHash);
       }
     },
@@ -198,15 +200,21 @@ function createContentEditor() {
     },
 
     async reloadKeepingText(ctx) {
-      if (!this.open || !ctx || typeof ctx.reloadSelected !== "function") return;
-      const card = await ctx.reloadSelected();
-      if (!card || typeof card.body !== "string") return;
-      this.contentHash = card.content_hash || this.contentHash;
-      this.original = card.body;
-      this.conflict = false;
-      this.error = "";
-      // The backup now belongs to the reloaded version of the card.
-      this.persist();
+      if (!this.open || this.reloading || this.saving || !ctx || typeof ctx.reloadSelected !== "function") return;
+      const targetId = this.cardId;
+      this.reloading = true;
+      try {
+        const card = await ctx.reloadSelected();
+        if (!this.open || this.cardId !== targetId || !card || typeof card.body !== "string") return;
+        this.contentHash = card.content_hash || this.contentHash;
+        this.original = card.body;
+        this.conflict = false;
+        this.error = "";
+        // The backup now belongs to the reloaded version of the card.
+        this.persist();
+      } finally {
+        this.reloading = false;
+      }
     },
 
     preview(ctx) {
@@ -215,7 +223,7 @@ function createContentEditor() {
     },
 
     canSave(ctx) {
-      if (!this.open || this.saving || ctx.draftBusy || ctx.busy || ctx.attachmentUploading) return false;
+      if (!this.open || this.saving || this.reloading || ctx.draftBusy || ctx.busy || ctx.attachmentUploading) return false;
       const bodyDirty = this.text !== this.original;
       const propsDirty = Boolean(this.zen && ctx.hasPropertyChanges && ctx.hasPropertyChanges());
       // Property problems (a conflict, an empty title) never block saving the body.
@@ -225,15 +233,16 @@ function createContentEditor() {
 
     async save(ctx) {
       if (!this.canSave(ctx)) return null;
+      const targetId = this.cardId;
       const bodyDirty = this.text !== this.original;
       const propsDirty = Boolean(this.zen && ctx.hasPropertyChanges && ctx.hasPropertyChanges());
       this.saving = true;
       this.error = "";
-      this.conflict = false;
       try {
         let result = null;
         if (bodyDirty) {
           const response = await ctx.saveCardBody(this.ref, this.contentHash, this.text);
+          if (!this.open || this.cardId !== targetId) return null;
           if (!response || !response.ok) {
             if (response && response.conflict) {
               this.conflict = true;
@@ -243,6 +252,7 @@ function createContentEditor() {
             }
             return null;
           }
+          this.conflict = false;
           result = response.payload;
           clearCardUnsavedText(this.workspaceKey, this.cardId);
           // The body is on the card now. A retry after a failed property save
@@ -259,6 +269,7 @@ function createContentEditor() {
         }
         if (propsDirty && ctx.saveProperties) {
           const propResult = await ctx.saveProperties();
+          if (!this.open || this.cardId !== targetId) return null;
           if (!propResult) {
             this.error = (ctx.propertyError && ctx.propertyError()) || "Could not save card properties.";
             return null;

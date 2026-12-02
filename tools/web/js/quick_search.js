@@ -26,7 +26,7 @@ function createQuickSearchController() {
       && window.CSS.supports("overlay", "auto") && canTransitionDisplay());
   }
 
-  async function closeTopLayerDialog(dialog) {
+  async function closeTopLayerDialog(dialog, onFallbackClose = null) {
     if (!dialog || !dialog.open) return;
     if (!supportsTopLayerExit() && typeof dialog.getAnimations === "function") {
       dialog.setAttribute("data-closing", "");
@@ -41,7 +41,10 @@ function createQuickSearchController() {
       dialog.removeAttribute("data-closing");
     }
     if (typeof dialog.close === "function") dialog.close();
-    else dialog.removeAttribute("open");
+    else {
+      dialog.removeAttribute("open");
+      if (typeof onFallbackClose === "function") onFallbackClose();
+    }
   }
 
   function installClosedByFallback(dialog, onDismiss) {
@@ -174,10 +177,13 @@ function createQuickSearchController() {
       if (immediate) {
         dialog.removeAttribute("data-closing");
         if (typeof dialog.close === "function") dialog.close();
-        else dialog.removeAttribute("open");
+        else {
+          dialog.removeAttribute("open");
+          this.onQuickSearchClose();
+        }
         return;
       }
-      closeTopLayerDialog(dialog);
+      closeTopLayerDialog(dialog, () => this.onQuickSearchClose());
     },
 
     onQuickSearchCancel(event) {
@@ -219,8 +225,12 @@ function createQuickSearchController() {
         const params = new URLSearchParams({ q: String(query || "").trim(), limit: "12" });
         const response = await fetch("/api/search?" + params, { cache: "no-store" });
         if (seq !== searchSequence || !this.quickSearch.open) return;
+        const payload = typeof readJsonResponse === "function" ? await readJsonResponse(response) : await response.json();
+        if (payload && payload.member_changed) {
+          if (typeof this.leaveForOtherMember === "function") this.leaveForOtherMember();
+          return;
+        }
         if (!response.ok) return;
-        const payload = await response.json();
         if (seq !== searchSequence || !this.quickSearch.open) return;
         this.quickSearch.results = Array.isArray(payload.items) ? payload.items : [];
         this.quickSearch.active = 0;

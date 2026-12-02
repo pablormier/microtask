@@ -5,21 +5,6 @@
   padding-inline: 8px;
 }
 
-.mt-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 1px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--mt-border);
-  background: var(--mt-surface-subdued);
-  color: var(--mt-text-muted);
-  font-family: var(--mt-font-family-sans);
-  font-size: var(--mt-font-size-xs);
-  font-weight: 500;
-  line-height: 1.4;
-}
-
 /* Override Pico's full-viewport `dialog` defaults (min-width/min-height: 100%, inset: 0). */
 dialog.mt-quick-search {
   position: fixed;
@@ -169,7 +154,7 @@ dialog.mt-quick-search input[type="search"].mt-quick-search-input {
   outline-offset: 2px;
 }
 
-.mt-quick-search-clear {
+button.mt-button.mt-button-quiet.mt-button-icon.mt-button-compact.mt-quick-search-clear {
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -187,7 +172,7 @@ dialog.mt-quick-search input[type="search"].mt-quick-search-input {
   cursor: pointer;
 }
 
-.mt-quick-search-clear:hover {
+button.mt-button.mt-button-quiet.mt-button-icon.mt-button-compact.mt-quick-search-clear:enabled:hover {
   background: var(--mt-surface-inset);
   color: var(--mt-text);
 }

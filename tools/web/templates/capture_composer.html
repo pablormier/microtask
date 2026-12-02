@@ -108,14 +108,16 @@
                    @click.outside="if (captureComposer.zen && captureComposer.zenMetaOpen && !$event.target.closest('.mt-zen-meta-toggle')) captureComposer.zenMetaOpen = false">
                 <template x-if="captureComposer.draft">
                   <div class="mt-capture-properties" x-data="cardMetadataEditor(captureComposer.draft?.taskOptions || {}, true, 'capture', cardMetadataConfig(), captureComposer.draft?.taskMetadataErrors || {}, captureComposer.draft?.kind)"
-                       x-effect="disabled = captureComposer.saving || busy; cardKind = captureComposer.draft?.kind || 'note'; fieldErrors = captureComposer.draft?.taskMetadataErrors || {}; if (['type', 'project', 'topic', 'tags'].some(field => fieldErrors[field])) morePropertiesOpen = true"
+                       x-effect="disabled = captureComposer.saving || busy; syncIdentity(captureComposer.draft?.id, captureComposer.draft?.taskOptions || {}, captureComposer.draft?.taskMetadataErrors || {}, captureComposer.draft?.kind || 'note', cardMetadataConfig()); if (['type', 'project', 'topic', 'tags'].some(field => fieldErrors[field])) morePropertiesOpen = true"
                        @metadata-change="captureComposer.draft.taskOptions = $event.detail; captureComposer.persist(captureContext())">
                     {card_metadata_editor}
                   </div>
                 </template>
                 <template x-if="captureComposer.draft">
                   <details class="mt-processing-instructions mt-extra-details"
-                           :open="Boolean(captureComposer.draft?.instructions && captureComposer.draft.instructions.trim())">
+                           x-data="{ open: Boolean(captureComposer.draft?.instructions && captureComposer.draft.instructions.trim()), draftId: captureComposer.draft?.id || '' }"
+                           x-effect="if ((captureComposer.draft?.id || '') !== draftId) { draftId = captureComposer.draft?.id || ''; open = Boolean(captureComposer.draft?.instructions && captureComposer.draft.instructions.trim()); }"
+                           :open="open" @toggle="open = $el.open">
                     <summary class="mt-extra-summary">
                       <span class="mt-extra-summary-copy">
                         <span class="mt-extra-summary-label">Processing instructions</span>

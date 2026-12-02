@@ -627,7 +627,7 @@ button.mt-button-icon.mt-topic-tree-disclosure {
   }
   .mt-cards-view > .mt-view-controls::-webkit-scrollbar { display: none; }
   .mt-cards-view > .mt-view-controls > * { flex: 0 0 auto; }
-  .mt-topic-tree-toggle {
+  button.mt-button.mt-button-compact.mt-topic-tree-toggle {
     width: var(--mt-control-size-compact);
     min-width: var(--mt-control-size-compact);
     padding: 0;

@@ -1,5 +1,5 @@
       <template x-if="selected">
-        <div class="mt-detail-backdrop mt-dialog-backdrop" :class="{ 'is-zen': Boolean(contentEditor.open && contentEditor.zen) }" @click.self="if (!(contentEditor.open && contentEditor.zen)) clearSelection()" @keydown.escape.window="if (hoverCard) { clearHoverCard(); } else if (commentMention?.mention?.open) { commentMention.closeMention(); } else if (commentEditMention?.mention?.open) { commentEditMention.closeMention(); } else if (commentEditingIndex !== -1) { cancelEditComment(); } else if (contentEditor.open && contentEditor.handleEscape(contentContext())) { /* handled by editor */ } else if (!captureComposer.open && !quickSearch.open) { clearSelection(); }">
+        <div class="mt-detail-backdrop mt-dialog-backdrop" :class="{ 'is-zen': Boolean(contentEditor.open && contentEditor.zen) }" @click.self="if (!(contentEditor.open && contentEditor.zen)) clearSelection()" @keydown.escape.window="if (hoverCard) { clearHoverCard(); } else if (commentMention?.mention?.open) { commentMention.closeMention(); } else if (commentEditMention?.mention?.open) { commentEditMention.closeMention(); } else if (commentEditingIndex !== -1) { cancelEditComment(); } else if (contentEditor.open && contentEditor.handleEscape(contentContext())) { /* handled by editor */ } else if (!captureComposer.open && !quickSearch.open && !shortcutsOpen) { clearSelection(); }">
           <section class="mt-detail mt-dialog" role="dialog" :class="{ 'is-zen': Boolean(contentEditor.open && contentEditor.zen) }" aria-modal="true" aria-labelledby="mt-detail-title"
                    x-ref="detailDialog" tabindex="-1" @keydown.tab="trapDetailFocus($event)"
                    @input="if (contentEditor.zen && $event.target.closest('textarea.mt-content-input')) $el.classList.add('is-zen-typing')"
@@ -174,7 +174,7 @@
                       </div>
                       <div class="mt-preview mt-content-preview mt-zen-preview"
                            x-show="contentEditor.zen ? (contentEditor.zenView === 'split' || contentEditor.zenView === 'preview') : contentEditor.tab === 'preview'"
-                           x-html="contentEditor.zen ? contentEditor.previewHtml : contentEditor.preview(contentContext())"
+                           x-html="contentEditor.zen ? contentEditor.previewHtml : (contentEditor.tab === 'preview' ? contentEditor.preview(contentContext()) : '')"
                            @click="openReference($event)" @mouseover="onReferenceHover($event)" @mouseout="onReferenceLeave($event)" @focusin="onReferenceHover($event)" @focusout="onReferenceLeave($event)"></div>
                     </div>
                     <div class="mt-composer-recovery-warning" role="status" x-show="contentEditor.unsavedOffer">
@@ -226,6 +226,7 @@
                       <template x-for="(tab, index) in activityTabs()" :key="tab.id">
                         <button type="button" role="tab" class="mt-button mt-button-quiet mt-activity-tab"
                                 :id="'mt-activity-tab-' + tab.id"
+                                :aria-controls="'mt-activity-panel-' + tab.id"
                                 :aria-selected="String(activityTab === tab.id)"
                                 :tabindex="activityTab === tab.id ? 0 : -1"
                                 :focusgroupstart="activityTab === tab.id ? '' : null"
@@ -239,7 +240,7 @@
                   </header>
                   <div class="mt-activity-panels">
                     <div class="mt-activity-panel" id="mt-activity-panel-comments" role="tabpanel"
-                         aria-labelledby="mt-activity-tab-comments"
+                         :aria-labelledby="activityTabs().length > 1 ? 'mt-activity-tab-comments' : null"
                          :hidden="activityTab !== 'comments' ? 'until-found' : false"
                          @beforematch="activityTab = 'comments'">
                       <div class="mt-activity-panel-body">
@@ -380,7 +381,7 @@
                   <!-- Keyed by card so the shared editor re-initializes for each card's kind and values. -->
                   <template x-for="cardId in [selected?.id]" :key="cardId">
                     <div x-data="cardMetadataEditor(propertyEditor.form, false, 'drawer', cardMetadataConfig(), propertyEditor.errors, selected?.kind)"
-                         x-effect="disabled = busy || draftBusy || propertyEditor.saving; syncIdentity(selected && selected?.id + ':' + propertyEditor.version, propertyEditor.form, propertyEditor.errors)"
+                         x-effect="disabled = busy || draftBusy || propertyEditor.saving; syncIdentity(selected && selected?.id + ':' + propertyEditor.version, propertyEditor.form, propertyEditor.errors, selected?.kind, cardMetadataConfig())"
                          @metadata-change="propertyEditor.form = { ...propertyEditor.form, ...$event.detail }">
                       {card_metadata_editor}
                     </div>

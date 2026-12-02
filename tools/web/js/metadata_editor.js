@@ -34,8 +34,15 @@ function cardMetadataEditor(initial, createMode, prefix, config, fieldErrors, ki
       this.dateValue = due.slice(0, 10);
       this.timeValue = due.includes("T") ? due.split("T")[1].slice(0, 5) : "";
     },
-    syncIdentity(identity, sourceValue, errors) {
+    syncIdentity(identity, sourceValue, errors, kind, latestConfig) {
       const nextIdentity = String(identity || "");
+      if (kind) this.cardKind = kind;
+      if (latestConfig && typeof latestConfig === "object") {
+        this.projects = Array.from(new Set(latestConfig.workspace_projects || [])).sort();
+        this.topicTree = Array.isArray(latestConfig.topic_tree) ? latestConfig.topic_tree : [];
+        this.tags = Array.from(new Set([...(latestConfig.suggested_tags || []), ...(latestConfig.workspace_tags || [])])).sort();
+        this.usage = latestConfig.workspace_usage || {};
+      }
       if (nextIdentity !== this.identity) {
         this.identity = nextIdentity;
         this.replaceValue(sourceValue);

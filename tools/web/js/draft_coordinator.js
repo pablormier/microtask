@@ -183,25 +183,25 @@ function createDraftCoordinator() {
       return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
     },
 
-    async openWorkspaceDraft(draft) {
+    async openWorkspaceDraft(draft, event) {
       if (!draft) return;
       if (this.captureComposer.saving) return;
+      if (draft.workspaceKey && draft.workspaceKey !== this.workspaceKey) {
+        this.captureComposer.message = "This draft belongs to another workspace. Return to that workspace to resume it.";
+        this.captureComposer.messageError = true;
+        return;
+      }
       if (this.captureComposer.draft !== draft) this.captureComposer.persist(this.captureContext());
       this.prepareDraftForEditing(draft);
+      this.captureComposer.destroyZenWorkspace();
       this.captureComposer.draft = draft;
       this.captureComposer.recoveryWarning = draft.state === "conflict"
         ? "This draft changed since you opened it. Copy your text or save as a new draft."
         : "";
-      this.draftWorkspaceStatus = draft.state === "conflict" ? "Error" : "Saved in workspace";
-      this.captureComposer.zen = false;
-      this.captureComposer.zenView = "write";
-      this.captureComposer.zenMetaOpen = false;
-      this.captureComposer.previewHtml = "";
-      this.captureComposer.open = true;
-      this.$nextTick(() => {
-        const input = (this.$refs && this.$refs.composerBody) || document.getElementById("mt-composer-body");
-        if (input) input.focus();
-      });
+      this.draftWorkspaceStatus = draft.state === "conflict"
+        ? "Error"
+        : (draft.state === "dirty" || draft.state === "saving" ? "Saving…" : "Saved in workspace");
+      this.captureComposer.openComposer(this.captureContext(), event);
     },
 
     // A draft loaded from the workspace carries metadata as top-level fields; the composer
@@ -281,6 +281,8 @@ function createDraftCoordinator() {
         instructions: String(draft.instructions || ""),
         taskOptions: this.taskOptionsFromDraft(draft),
         created: String(draft.created || ""),
+        content_hash: String(draft.content_hash || ""),
+        origin: String(draft.origin || ""),
       };
       try {
         localStorage.setItem(key, JSON.stringify(fields));
@@ -306,6 +308,8 @@ function createDraftCoordinator() {
       }
       const store = this.getDraftStore();
       const known = store.drafts.find(item => item.id === saved.id);
+      const stashedHash = typeof saved.content_hash === "string" ? saved.content_hash : "";
+      const hasKnownConflict = Boolean(known && known.content_hash && stashedHash && known.content_hash !== stashedHash);
       const draft = this.prepareDraftForEditing({
         id: saved.id,
         capture_id: saved.capture_id || saved.id,
@@ -315,19 +319,22 @@ function createDraftCoordinator() {
         instructions: saved.instructions,
         taskOptions: saved.taskOptions && typeof saved.taskOptions === "object" ? saved.taskOptions : {},
         created: saved.created,
-        // A copy of this draft may already be in the workspace; the stash holds the newer text.
-        content_hash: known ? known.content_hash : "",
+        origin: saved.origin || "",
+        // Keep the stashed base hash so a concurrent server change triggers conflict detection instead of overwriting.
+        content_hash: stashedHash || (known ? known.content_hash : ""),
         _saved: known ? known._saved : null,
-        state: "dirty",
+        state: hasKnownConflict ? "conflict" : "dirty",
       });
       const stored = store.upsert(draft);
       this.restoredStashId = String(stored.id);
+      this.captureComposer.destroyZenWorkspace();
       this.captureComposer.draft = stored;
-      this.captureComposer.recoveryWarning = "Restored the draft you had open when your account changed.";
-      this.captureComposer.zen = false;
-      this.captureComposer.previewHtml = "";
+      this.captureComposer.recoveryWarning = hasKnownConflict
+        ? "This draft changed since you opened it. Copy your text or save as a new draft."
+        : "Restored the draft you had open when your account changed.";
       this.captureComposer.open = true;
-      this.captureComposer.persist(this.captureContext());
+      if (!hasKnownConflict) this.captureComposer.persist(this.captureContext());
+      else this.draftWorkspaceStatus = "Error";
       return true;
     },
 

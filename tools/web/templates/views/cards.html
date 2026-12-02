@@ -3,8 +3,7 @@
         <div class="mt-view-controls">
           <button type="button" class="mt-button mt-button-compact mt-topic-tree-toggle"
                   :class="{ 'is-active': topicTreeOpen() }"
-                  :aria-pressed="String(topicTreeOpen())"
-                  :aria-expanded="String(topicTreeOpen())" aria-controls="mt-topic-tree"
+                  :aria-expanded="String(topicTreeOpen())" :aria-controls="topicTreeOpen() ? 'mt-topic-tree' : null"
                   :title="topicTreeOpen() ? 'Hide topics panel' : 'Show topics panel'"
                   @click="toggleTopicTree()">
             <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -24,13 +23,13 @@
           </template>
           <label class="mt-view-control">
             <span class="mt-filter-heading">Group by</span>
-            <select class="mt-field mt-field-compact" @change="settings[mode].group = $event.target.value" aria-label="Group cards by">
+            <select class="mt-field mt-field-compact" :value="settings[mode].group" @change="settings[mode].group = $event.target.value" aria-label="Group cards by">
               <template x-for="option in groupOptions(viewKind())" :key="option.value"><option :value="option.value" :selected="option.value === settings[mode].group" x-text="option.label"></option></template>
             </select>
           </label>
           <label class="mt-view-control">
             <span class="mt-filter-heading">Sort by</span>
-            <select class="mt-field mt-field-compact" @change="settings[mode].sort = $event.target.value" aria-label="Sort cards by">
+            <select class="mt-field mt-field-compact" :value="settings[mode].sort || 'default'" @change="settings[mode].sort = $event.target.value" aria-label="Sort cards by">
               <template x-for="option in sortOptions(viewKind())" :key="option.value"><option :value="option.value" :selected="option.value === (settings[mode].sort || 'default')" x-text="option.label"></option></template>
             </select>
           </label>

@@ -171,10 +171,6 @@ function taskBoard() {
       this.nowAtLoad = Date.now();
       setInterval(() => {
         if (typeof document !== "undefined" && document.hidden) return;
-        this.now = Date.now();
-      }, 60000);
-      setInterval(() => {
-        if (typeof document !== "undefined" && document.hidden) return;
         if (this.runningTimers && Object.keys(this.runningTimers).length > 0) {
           this.nowSeconds = Date.now();
         } else if (this.nowSeconds !== null) {

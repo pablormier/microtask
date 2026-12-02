@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import secrets
+import threading
 
 
 # Third-party libraries are served from tools/web/vendor (see VENDOR.json there).
@@ -231,11 +232,49 @@ def safe_json(value: object) -> str:
     )
 
 
+_ASSET_CACHE_LOCK = threading.Lock()
+_ASSET_CACHE: dict[Path, tuple[tuple[tuple[str, int, int], ...], str, str, str]] = {}
+
+
+def _web_asset_signature(web_dir: Path) -> tuple[tuple[str, int, int], ...]:
+    entries: list[tuple[str, int, int]] = []
+    for folder in (web_dir / "styles", web_dir / "js", web_dir / "templates"):
+        if folder.is_dir():
+            for path in sorted(folder.rglob("*")):
+                if path.is_file():
+                    try:
+                        st = path.stat()
+                    except OSError:
+                        continue
+                    entries.append((str(path.relative_to(web_dir)), st.st_mtime_ns, st.st_size))
+    index_path = web_dir / "index.html"
+    if index_path.is_file():
+        try:
+            st = index_path.stat()
+            entries.append(("index.html", st.st_mtime_ns, st.st_size))
+        except OSError:
+            pass
+    return tuple(entries)
+
+
+def _load_bundle(web_dir: Path) -> tuple[str, str, str]:
+    resolved = web_dir.resolve()
+    sig = _web_asset_signature(resolved)
+    with _ASSET_CACHE_LOCK:
+        cached = _ASSET_CACHE.get(resolved)
+        if cached is not None and cached[0] == sig:
+            return cached[1], cached[2], cached[3]
+    template = load_template(resolved)
+    css = load_css(resolved)
+    js = load_js(resolved)
+    with _ASSET_CACHE_LOCK:
+        _ASSET_CACHE[resolved] = (sig, template, css, js)
+    return template, css, js
+
+
 def build_html_with_nonce(config: dict, *, web_dir: Path = WEB_DIR) -> tuple[str, str]:
     nonce = secrets.token_urlsafe(18)
-    template = load_template(web_dir)
-    css = load_css(web_dir)
-    js = load_js(web_dir)
+    template, css, js = _load_bundle(web_dir)
 
     replacements = {
         "{pico_css}": PICO_CSS,
@@ -248,14 +287,13 @@ def build_html_with_nonce(config: dict, *, web_dir: Path = WEB_DIR) -> tuple[str
         "{dashboard_css}": css,
         "{nonce}": nonce,
         "{app_script}": js,
+        "{config_json}": safe_json(config),
     }
-    pending = {"{config_json}"}
     template_placeholders = set(re.findall(r"\{[a-z_]+\}", template))
-    unknown = sorted(template_placeholders - set(replacements) - pending)
+    unknown = sorted(template_placeholders - set(replacements))
     if unknown:
         raise ValueError(f"unreplaced placeholders in dashboard HTML: {unknown}")
-    page = fill_placeholders(template, replacements)
-    return fill_placeholders(page, {"{config_json}": safe_json(config)}), nonce
+    return fill_placeholders(template, replacements), nonce
 
 
 def build_html(config: dict, *, web_dir: Path = WEB_DIR) -> str:

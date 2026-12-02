@@ -50,15 +50,48 @@ function createDraftStore({ context, captureFields, initialDrafts = [],
   return {
     drafts: initialDrafts.slice(),
 
+    reconcile(incoming) {
+      const list = Array.isArray(incoming) ? incoming : [];
+      const existingById = new Map(this.drafts.filter(d => d && d.id).map(d => [String(d.id), d]));
+      const seen = new Set();
+      const next = [];
+      for (const raw of list) {
+        if (!raw || !raw.id) continue;
+        const key = String(raw.id);
+        seen.add(key);
+        const current = existingById.get(key);
+        if (current) {
+          const active = current.state === "dirty" || current.state === "saving" ||
+            current.state === "conflict" || Boolean(pendingSaves[key]) || Boolean(timers[key]);
+          if (active) {
+            next.push(current);
+          } else {
+            Object.assign(current, raw, { state: "clean" });
+            current._saved = this.snapshot(current);
+            next.push(current);
+          }
+        } else {
+          const loaded = { ...raw, state: "clean" };
+          loaded._saved = this.snapshot(loaded);
+          next.push(loaded);
+        }
+      }
+      for (const current of this.drafts) {
+        if (!current || !current.id) continue;
+        const key = String(current.id);
+        if (seen.has(key) || current.state === "closed") continue;
+        const active = current.state === "dirty" || current.state === "saving" ||
+          current.state === "conflict" || Boolean(pendingSaves[key]) || Boolean(timers[key]);
+        if (active) next.push(current);
+      }
+      this.drafts = next;
+    },
+
     async load() {
       const response = await fetch("/api/drafts", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load workspace drafts");
       const payload = await response.json();
-      this.drafts = (payload.drafts || []).map(draft => {
-        const loaded = { ...draft, state: "clean" };
-        loaded._saved = this.snapshot(loaded);
-        return loaded;
-      });
+      this.reconcile(payload.drafts || []);
     },
 
     upsert(saved) {
@@ -239,14 +272,18 @@ function createDraftStore({ context, captureFields, initialDrafts = [],
       const sent = this.snapshot(draft);
       try {
         const result = await this.post("/api/draft-save", payload);
+        if (suspended) return false;
         const saved = result.saved_draft;
         draft.updated = saved.updated;
         draft.content_hash = saved.content_hash;
         draft._saved = sent;
-        draft.state = this.hasChanges(draft) ? "dirty" : "clean";
+        const stillDirty = this.hasChanges(draft);
+        draft.state = stillDirty ? "dirty" : "clean";
         this.upsert(draft);
-        setStatus("Saved in workspace");
-        onSaved(draft);
+        if (!stillDirty) {
+          setStatus("Saved in workspace");
+          onSaved(draft);
+        }
         return true;
       } catch (error) {
         if (error.memberChanged) {

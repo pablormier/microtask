@@ -80,7 +80,9 @@ function createBoardApi() {
       this.tasks = incoming.concat(this.tasks.filter(item => unasked.includes(item.id)));
       if (unasked.length) this.scheduleQuery(0);
       this.statuses = payload.statuses || this.statuses;
-      if (Object.prototype.hasOwnProperty.call(payload, "drafts")) this.drafts = payload.drafts || [];
+      if (Object.prototype.hasOwnProperty.call(payload, "drafts")) {
+        this.getDraftStore().reconcile(payload.drafts || []);
+      }
       if (Object.prototype.hasOwnProperty.call(payload, "sync_warning")) {
         this.syncWarning = payload.sync_warning || "";
       }
@@ -103,13 +105,17 @@ function createBoardApi() {
           }
         }
         const previous = this.selected;
-        const sameVersion = previous && nextSelection && previous.id === nextSelection.id &&
-          previous.content_hash === nextSelection.content_hash && !referencesChanged;
-        this.selected = sameVersion ? { ...previous, ...nextSelection } : nextSelection;
-        if (nextSelection) this.moveDestination = nextSelection.status || "";
-        if (!this.selected) this.clearSelection();
-        else if (typeof this.selected.body !== "string") {
-          if (!sameVersion || !this.detailLoading) return this.loadSelectedDetails();
+        if (!nextSelection) {
+          this.clearSelection();
+          if (this.selectedId) this.selected = previous;
+        } else {
+          const sameVersion = previous && previous.id === nextSelection.id &&
+            previous.content_hash === nextSelection.content_hash && !referencesChanged;
+          this.selected = sameVersion ? { ...previous, ...nextSelection } : nextSelection;
+          this.moveDestination = nextSelection.status || "";
+          if (typeof this.selected.body !== "string") {
+            if (!sameVersion || !this.detailLoading) return this.loadSelectedDetails();
+          }
         }
       }
       if (this.selected) this.renderSelectedPreview();
@@ -190,6 +196,7 @@ function createBoardApi() {
 
     async apiPost(path, body) {
       if (this.memberChanging) return null;
+      const postSeq = (this._postSequence = (this._postSequence || 0) + 1);
       this._busyCount = (this._busyCount || 0) + 1;
       this.busy = true;
       this.actionMessage = "";
@@ -201,7 +208,9 @@ function createBoardApi() {
           throw new Error(result.error || "Action failed");
         }
         const payload = result.payload;
-        await this.applyPayload(payload, false, query);
+        if (postSeq === this._postSequence) {
+          await this.applyPayload(payload, false, query);
+        }
         if (!Object.prototype.hasOwnProperty.call(payload, "sync_warning")) {
           this.syncWarning = "";
         }
@@ -232,7 +241,7 @@ function createBoardApi() {
     },
 
     moveSelected() {
-      if (!this.canMoveSelected() || !this.moveDestination || this.moveDestination === this.selected.status) return;
+      if (this.busy || !this.canMoveSelected() || !this.moveDestination || this.moveDestination === this.selected.status) return;
       this.apiPost("/api/move", { ref: this.selected.ref, status: this.moveDestination });
     },
 
@@ -287,7 +296,7 @@ function createBoardApi() {
 
     commentSelected() {
       const message = this.commentText.trim();
-      if (!this.selected || !message || this.attachmentUploading) return;
+      if (!this.selected || !message || this.busy || this.attachmentUploading) return;
       this.saveBodyKeepingProperties(() => this.apiPost("/api/comment", { ref: this.selected.ref, message })).then(payload => {
         if (payload) {
           this.commentText = "";
@@ -436,7 +445,7 @@ function createBoardApi() {
     },
 
     doneSelected() {
-      if (!this.canDoneSelected()) return;
+      if (this.busy || !this.canDoneSelected()) return;
       this.apiPost("/api/done", { ref: this.selected.ref });
     },
 

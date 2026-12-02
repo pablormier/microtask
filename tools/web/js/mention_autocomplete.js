@@ -3,7 +3,7 @@ function findMentionTrigger(text, caretPos) {
   const value = String(text || "");
   const pos = typeof caretPos === "number" ? Math.max(0, Math.min(caretPos, value.length)) : value.length;
   const before = value.slice(0, pos);
-  const match = before.match(/(?:^|[^\w@])@([a-zA-Z0-9_./:-]*(?:\s+[a-zA-Z0-9_./:-]+){0,2}\s?)$/);
+  const match = before.match(/(?:^|[^\p{L}\p{N}_@])@([^\s@]*(?:[ \t]+[^\s@]+){0,2}[ \t]?)$/u);
   if (!match) return null;
   const query = match[1];
   const start = pos - query.length - 1;
@@ -136,6 +136,13 @@ function createMentionAutocomplete() {
     pos: { top: 0, left: 0, placeAbove: false },
 
     close() {
+      clearTimeout(this._searchTimer);
+      this._searchTimer = null;
+      this._searchSeq = (this._searchSeq || 0) + 1;
+      if (this._searchController) {
+        try { this._searchController.abort(); } catch (_) {}
+        this._searchController = null;
+      }
       this.open = false;
       this.query = "";
       this.start = 0;
@@ -180,9 +187,18 @@ function createMentionAutocomplete() {
       if (canRemoteSearch) {
         const seq = (this._searchSeq = (this._searchSeq || 0) + 1);
         clearTimeout(this._searchTimer);
+        if (this._searchController) {
+          try { this._searchController.abort(); } catch (_) {}
+          this._searchController = null;
+        }
         this._searchTimer = setTimeout(async () => {
+          const controller = typeof AbortController === "function" ? new AbortController() : null;
+          this._searchController = controller;
           try {
-            const response = await fetch("/api/search?q=" + encodeURIComponent(queryText) + "&limit=8", { cache: "no-store" });
+            const response = await fetch(
+              "/api/search?q=" + encodeURIComponent(queryText) + "&limit=8",
+              controller ? { cache: "no-store", signal: controller.signal } : { cache: "no-store" },
+            );
             if (!response.ok || seq !== this._searchSeq) return;
             const payload = await response.json();
             if (seq !== this._searchSeq || this.query !== trigger.query) return;
@@ -192,9 +208,11 @@ function createMentionAutocomplete() {
               return;
             }
             if (remote.length) {
+              const currentRef = this.items[this.activeIndex] && this.items[this.activeIndex].ref;
+              const matchedIndex = currentRef ? remote.findIndex(item => item && item.ref === currentRef) : -1;
               this.items = remote;
               this.open = true;
-              if (this.activeIndex >= remote.length) this.activeIndex = 0;
+              this.activeIndex = matchedIndex >= 0 ? matchedIndex : 0;
               this.pos = computeTextareaCaretPos(textarea, trigger.start);
             }
           } catch (_) {}

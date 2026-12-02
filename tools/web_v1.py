@@ -62,6 +62,15 @@ def _optional_str_list(body: dict, key: str, *, default_empty: bool = True) -> l
     return list(value)
 
 
+def _optional_bool(body: dict, key: str, default: bool = False) -> bool:
+    if key not in body or body[key] is None:
+        return default
+    value = body[key]
+    if not isinstance(value, bool):
+        raise _BadInput(f"{key} must be true or false")
+    return value
+
+
 def _require_match_mode(body: dict) -> str:
     mode = body.get("match_mode", "exact")
     if mode not in V1_MATCH_MODES:
@@ -74,6 +83,8 @@ def _error_response(error: store.TaskError) -> tuple[HTTPStatus, dict[str, objec
         raise error
     if isinstance(error, store.RollbackError):
         return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(error), "exit_code": error.exit_code}
+    if isinstance(error, store.NotFoundError):
+        return HTTPStatus.NOT_FOUND, {"error": str(error), "exit_code": error.exit_code}
     if isinstance(error, store.ConflictError):
         payload: dict[str, object] = {"error": str(error), "conflict": True, "exit_code": error.exit_code}
         if error.sync_needed:
@@ -103,10 +114,7 @@ def _v1_item(ws: Workspace, params: dict[str, list[str]]) -> tuple[HTTPStatus, d
             try:
                 card = store._resolve_unique_card(ws, ref, match_mode="exact")
             except store.TaskError as error:
-                status, payload = _error_response(error)
-                if "no task or note matched" in str(error):
-                    status = HTTPStatus.NOT_FOUND
-                return status, payload
+                return _error_response(error)
             items.append({"item": store.item_read_record(card, ws=ws), "raw": card.raw})
         return HTTPStatus.OK, {"items": items}
     target = (refs[0] if refs else None) or (params.get("query") or [None])[0] or (params.get("id") or [None])[0]
@@ -115,13 +123,7 @@ def _v1_item(ws: Workspace, params: dict[str, list[str]]) -> tuple[HTTPStatus, d
     try:
         card = store._resolve_unique_card(ws, target.strip(), match_mode=match_mode)
     except store.TaskError as error:
-        status, payload = _error_response(error)
-        message = str(error)
-        if "no task or note matched" in message:
-            status = HTTPStatus.NOT_FOUND
-        elif "matched multiple" in message:
-            status = HTTPStatus.CONFLICT
-        return status, payload
+        return _error_response(error)
     return HTTPStatus.OK, {"item": store.item_read_record(card, ws=ws), "raw": card.raw}
 
 
@@ -178,9 +180,9 @@ def _v1_settings(ws: Workspace) -> tuple[HTTPStatus, dict[str, object]]:
     return HTTPStatus.OK, {"settings": store.policy(ws)}
 
 
-def _v1_topics(ws: Workspace, params: dict[str, list[str]]) -> tuple[HTTPStatus, dict[str, object]]:
+def _v1_topics(ws: Workspace, params: dict[str, list[str]], *, cache: store.CardCache | None = None) -> tuple[HTTPStatus, dict[str, object]]:
     topic = (params.get("topic") or [None])[0]
-    tree = operations.workspace_topic_tree(store.discover(ws=ws), store.policy(ws))
+    tree = operations.workspace_topic_tree(store.discover(cache=cache, ws=ws), store.policy(ws))
     try:
         subtree, depth = topic_subtree(tree, topic)
     except ValueError as error:
@@ -188,16 +190,23 @@ def _v1_topics(ws: Workspace, params: dict[str, list[str]]) -> tuple[HTTPStatus,
     return HTTPStatus.OK, {"topics": subtree, "depth": depth, "has_topics": bool(tree)}
 
 
-def _v1_focus(ws: Workspace, params: dict[str, list[str]], actor=None) -> tuple[HTTPStatus, dict[str, object]]:
+def _v1_focus(ws: Workspace, params: dict[str, list[str]], actor=None, *, cache: store.CardCache | None = None) -> tuple[HTTPStatus, dict[str, object]]:
     selection = _query_from_params(ws, dict(params))
     open_query = card_query.narrow(selection, "status", store.open_statuses(ws))
-    open_tasks = store.select_cards(store.discover(ws=ws), open_query) if open_query else []
+    open_tasks = store.select_cards(store.discover(cache=cache, ws=ws), open_query) if open_query else []
     username = actor.user if actor is not None else store.current_username(ws=ws)
     context = operations.focus_context(open_tasks, actor=username, focus_user=username, ws=ws)
     return HTTPStatus.OK, context
 
 
-def handle_v1_get(ws: Workspace, path: str, params: dict[str, list[str]], actor=None) -> tuple[HTTPStatus, dict[str, object]]:
+def handle_v1_get(
+    ws: Workspace,
+    path: str,
+    params: dict[str, list[str]],
+    actor=None,
+    *,
+    cache: store.CardCache | None = None,
+) -> tuple[HTTPStatus, dict[str, object]]:
     try:
         if path == "/api/v1/item":
             return _v1_item(ws, params)
@@ -206,9 +215,9 @@ def handle_v1_get(ws: Workspace, path: str, params: dict[str, list[str]], actor=
         if path == "/api/v1/settings":
             return _v1_settings(ws)
         if path == "/api/v1/topics":
-            return _v1_topics(ws, params)
+            return _v1_topics(ws, params, cache=cache)
         if path == "/api/v1/focus":
-            return _v1_focus(ws, params, actor=actor)
+            return _v1_focus(ws, params, actor=actor, cache=cache)
     except _BadInput as error:
         return error.status, {"error": error.message, "exit_code": error.exit_code}
     return HTTPStatus.NOT_FOUND, {"error": "not found", "exit_code": 1}
@@ -221,7 +230,7 @@ def _v1_add(ws: Workspace, body: dict, by: str | None) -> tuple[HTTPStatus, dict
     text = _optional_str(body, "text", "") or ""
     title = _optional_str(body, "title")
     tags = _optional_str_list(body, "tags")
-    is_capture = bool(body.get("capture", False))
+    is_capture = _optional_bool(body, "capture", False)
     needs_review = resolve_needs_review(kind, is_capture, body.get("needs_review"))
     resolved_title = title if is_capture else (title or operations.capture_title(text))
     next_action = _optional_str(body, "next_action", "") or ""
@@ -235,6 +244,8 @@ def _v1_add(ws: Workspace, body: dict, by: str | None) -> tuple[HTTPStatus, dict
     due_kind = _optional_str(body, "due_kind")
     capture_id = _optional_str(body, "capture_id") if is_capture else None
     created_at = _optional_str(body, "created_at") if is_capture else None
+    archived = _optional_bool(body, "archived", False)
+    hidden = _optional_bool(body, "hidden", False)
     effective_status = status or (operations.task_defaults(store.policy(ws))[0] if kind == "task" else None)
     return _run_v1_operation(
         ws,
@@ -256,8 +267,8 @@ def _v1_add(ws: Workspace, body: dict, by: str | None) -> tuple[HTTPStatus, dict
             due_kind=due_kind,
             tags=tags,
             needs_review=needs_review,
-            archived=bool(body.get("archived", False)),
-            hidden=bool(body.get("hidden", False)),
+            archived=archived,
+            hidden=hidden,
             by=by if (kind == "task" and effective_status == "doing") else None,
             sync=False,
         ),
@@ -268,7 +279,7 @@ def _v1_move(ws: Workspace, body: dict, by: str | None, actor=None) -> tuple[HTT
     query = _require_str(body, "query", non_empty=True)
     destination = _require_str(body, "destination", non_empty=True)
     comments = _optional_str_list(body, "comments") or []
-    takeover = bool(body.get("takeover", False))
+    takeover = _optional_bool(body, "takeover", False)
     if takeover and actor is not None and not actor.admin:
         return HTTPStatus.FORBIDDEN, {"error": web_actions.ADMIN_ONLY_MESSAGE, "exit_code": 1}
     match_mode = _require_match_mode(body)
@@ -427,7 +438,7 @@ def _v1_convert(ws: Workspace, body: dict, by: str | None) -> tuple[HTTPStatus, 
 
 def v1_requires_snapshot(path: str, body: dict) -> bool:
     return (
-        (path == "/api/v1/move" and bool(body.get("takeover", False)))
+        (path == "/api/v1/move" and body.get("takeover") is True)
         or (path == "/api/v1/comment" and body.get("delete") is not None)
     )
 

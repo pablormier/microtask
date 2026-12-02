@@ -17,10 +17,10 @@
           </template>
           <div class="mt-draft-list" role="list" aria-label="Workspace drafts" x-show="visibleDrafts().length > 0">
             <template x-for="draft in visibleDrafts()" :key="draft.id">
-              <div class="mt-draft-row mt-surface" role="button" tabindex="0"
-                   @click="openWorkspaceDraft(draft)"
-                   @keydown.enter.self.prevent="openWorkspaceDraft(draft)"
-                   @keydown.space.self.prevent="openWorkspaceDraft(draft)">
+              <div class="mt-draft-row mt-surface" role="listitem" tabindex="0"
+                   @click="openWorkspaceDraft(draft, $event)"
+                   @keydown.enter.self.prevent="openWorkspaceDraft(draft, $event)"
+                   @keydown.space.self.prevent="openWorkspaceDraft(draft, $event)">
                 <div class="mt-draft-main">
                   <div class="mt-draft-heading">
                     <span class="mt-draft-title" x-text="draftDisplayTitle(draft)"></span>

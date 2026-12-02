@@ -40,8 +40,13 @@ function createPicker() {
     pickerEnter(field, event) {
       if (!this.pickerOpen(field)) return;
       event.preventDefault();
-      if (this.picker.navigated) this.choosePickerRow(field, this.pickerRows(field)[this.picker.active]);
-      else if (!this.pickerMulti(field)) this.closePicker();
+      if (this.picker.navigated) {
+        const rows = this.pickerRows(field);
+        const chosen = rows && rows[this.picker.active];
+        if (chosen) this.choosePickerRow(field, chosen);
+      } else if (!this.pickerMulti(field)) {
+        this.closePicker();
+      }
     },
   };
 }

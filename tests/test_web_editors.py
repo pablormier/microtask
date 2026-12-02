@@ -285,5 +285,62 @@ assert.equal(controller.mention.open, false);
         self.assertIn('commentMention.pickMention(commentMentionContext(), item, $refs.commentInput)', html)
         self.assertNotIn("{comment_mention_menu}", html)
 
+    def test_phase2_editor_and_draft_safety_regressions(self) -> None:
+        self.run_node(r"""
+// 1. Mention trigger allows Unicode and refuses cross-newline matches
+assert.deepEqual(findMentionTrigger('Ver @café', 9), { query: 'café', start: 4, end: 9 });
+assert.equal(findMentionTrigger('@\nword', 6), null);
+
+// 2. Content editor preserves conflict on non-conflict save errors and preserves unsavedOffer on no-op persist
+const storeMap = new Map();
+global.localStorage = {
+  getItem: k => (storeMap.has(k) ? storeMap.get(k) : null),
+  setItem: (k, v) => storeMap.set(k, String(v)),
+  removeItem: k => storeMap.delete(k),
+};
+try {
+  const editor = createContentEditor();
+  const key = cardUnsavedStorageKey('ws1', 'c1');
+  localStorage.setItem(key, JSON.stringify({ text: 'Recovered', baseHash: 'H1' }));
+  const ctx = {
+    workspaceKey: 'ws1',
+    selected: { id: 'c1', ref: '@c1', body: 'Current', content_hash: 'H2' },
+    busy: false, draftBusy: false, attachmentUploading: false,
+    clearStatus() {}, focusInput() {}, nextTick(fn) { fn(); },
+    saveCardBody: async () => ({ ok: false, conflict: false, error: 'network down' }),
+  };
+  editor.begin(ctx);
+  assert.equal(editor.unsavedOffer, 'Recovered');
+  // Typing and reverting back to original does not delete un-restored offer
+  editor.persist();
+  assert.equal(localStorage.getItem(key) !== null, true);
+
+  editor.restoreUnsaved(ctx);
+  assert.equal(editor.conflict, true);
+  // Network error during save must preserve conflict=true so Cancel doesn't wipe backup
+  await editor.save(ctx);
+  assert.equal(editor.conflict, true);
+  editor.close(ctx, { force: true });
+  assert.equal(localStorage.getItem(key) !== null, true);
+
+  // 3. Property editor ignores task-only fields for notes and sanitizes restored backup
+  const prop = createPropertyEditor();
+  prop.workspaceKey = 'ws1';
+  const noteCard = { id: 'n1', kind: 'note', title: 'Note', content_hash: 'HN', tags: [] };
+  prop.begin(noteCard, {});
+  prop.form.type = 'task';
+  prop.form.next_action = 'ignored';
+  assert.equal(prop.changed(), false);
+
+  prop.offer = { baseHash: 'HN', fields: { project: 'Alpha', tags: ['ok', 42], __proto__: { polluted: true }, unknown: 'x' } };
+  prop.restoreBackup();
+  assert.equal(prop.form.project, 'Alpha');
+  assert.deepEqual(prop.form.tags, ['ok']);
+  assert.equal(Object.prototype.hasOwnProperty.call(prop.form, 'unknown'), false);
+} finally {
+  delete global.localStorage;
+}
+""")
+
 if __name__ == "__main__":
     unittest.main()

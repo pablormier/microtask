@@ -13,8 +13,12 @@ function createDetailController() {
     observeDetailHeader(header) {
       const dialog = header && header.parentElement;
       if (!dialog || typeof ResizeObserver === "undefined") return;
+      if (this._detailHeaderObserver) {
+        try { this._detailHeaderObserver.disconnect(); } catch (_) {}
+      }
       const sync = () => dialog.style.setProperty("--mt-detail-header-height", `${header.offsetHeight}px`);
-      new ResizeObserver(sync).observe(header);
+      this._detailHeaderObserver = new ResizeObserver(sync);
+      this._detailHeaderObserver.observe(header);
       sync();
     },
 
@@ -33,10 +37,12 @@ function createDetailController() {
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      const active = document.activeElement;
+      const inList = focusable.includes(active);
+      if (event.shiftKey && (!inList || active === first)) {
         event.preventDefault();
         last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
+      } else if (!event.shiftKey && (!inList || active === last)) {
         event.preventDefault();
         first.focus();
       }
@@ -399,12 +405,14 @@ function createDetailController() {
     // Focus Back when there is a previous card, else Close. Back renders only in that case and
     // can appear shortly after the card does, so check again briefly before using Close.
     focusDetailNavigation(triesLeft) {
+      clearTimeout(this._detailFocusTimer);
+      this._detailFocusTimer = null;
       const dialog = this.$refs && this.$refs.detailDialog;
-      if (!dialog) return;
+      if (!dialog || (!this.selectedId && !this.selected)) return;
       const back = dialog.querySelector(".mt-detail-back");
       const backShown = Boolean(back && back.getClientRects().length);
       if (this.canGoBackReference() && !backShown && triesLeft > 0) {
-        setTimeout(() => this.focusDetailNavigation(triesLeft - 1), 30);
+        this._detailFocusTimer = setTimeout(() => this.focusDetailNavigation(triesLeft - 1), 30);
         return;
       }
       const target = this.canGoBackReference() && backShown ? back : dialog.querySelector(".mt-close");
@@ -461,7 +469,11 @@ function createDetailController() {
       this.timeEntriesHtml = "";
       try {
         const response = await fetch("/api/item?id=" + encodeURIComponent(identity), { cache: "no-store" });
-        const payload = await response.json();
+        const payload = typeof readJsonResponse === "function" ? await readJsonResponse(response) : await response.json();
+        if (payload && payload.member_changed) {
+          if (typeof this.leaveForOtherMember === "function") this.leaveForOtherMember();
+          return;
+        }
         if (sequence !== this.detailSequence || this.selectedId !== identity) return;
         if (!response.ok) throw new Error(payload.error || "Could not load card content.");
         const item = payload.item;
@@ -497,6 +509,8 @@ function createDetailController() {
 
     clearSelection(updateUrl = true) {
       if (!this.canLeaveCard()) return;
+      clearTimeout(this._detailFocusTimer);
+      this._detailFocusTimer = null;
       this.contentEditor.close(this.contentContext(), { force: true });
       this.clearHoverCard();
       if (updateUrl) {

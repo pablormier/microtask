@@ -22,6 +22,7 @@ import re
 import secrets
 import stat
 import sys
+import threading
 from urllib.parse import urlsplit
 import uuid
 
@@ -134,6 +135,8 @@ def read_sign_out_url(value: str | None) -> str:
         return ""
     if any(ch.isspace() or ord(ch) < 32 for ch in url):
         raise ValueError("sign-out URL must not contain whitespace or control characters")
+    if "\\" in url:
+        raise ValueError("sign-out URL must not contain backslashes")
     if url.startswith("/") and not url.startswith("//"):
         return url
     parsed = urlsplit(url)
@@ -360,6 +363,37 @@ class HostedConfig:
         self.user_map_file = user_map_file
         self.email_header = email_header
         self.require_secret = require_secret
+        self._file_lock = threading.Lock()
+        self._file_cache: dict[str, tuple[tuple[int, int, int], object]] = {}
+
+    def _read_cached_file(self, key: str, path: str, loader):
+        try:
+            st = os.stat(path)
+        except OSError as error:
+            raise ValueError(f"cannot stat {key}: {error}") from error
+        sig = (st.st_mtime_ns, st.st_size, st.st_ino)
+        with self._file_lock:
+            cached = self._file_cache.get(key)
+            if cached is not None and cached[0] == sig:
+                return cached[1]
+        loaded = loader(path)
+        with self._file_lock:
+            self._file_cache[key] = (sig, loaded)
+        return loaded
+
+    def _current_members(self) -> frozenset[str] | None:
+        if not self.members_file:
+            return None
+        return self._read_cached_file("members", self.members_file, load_members_file)
+
+    def _current_user_map(self) -> dict[str, str]:
+        if not self.user_map_file:
+            return self.user_map
+        return self._read_cached_file("user_map", self.user_map_file, read_user_map)
+
+    def _current_tokens(self) -> list[dict[str, object]]:
+        assert self.tokens_file is not None
+        return self._read_cached_file("tokens", self.tokens_file, _load_token_records)
 
     def user_for(self, email: str, user_map: dict[str, str] | None = None) -> str:
         """The user name for an email: its entry in the user map, otherwise the part before the @."""
@@ -385,7 +419,14 @@ class HostedConfig:
         email = emails[0].strip().lower()
         if not _EMAIL_RE.fullmatch(email):
             raise HostedAuthError(403, "The signed-in identity is not a single email address.")
-        user = self.user_for(email)
+        try:
+            members = self._current_members()
+            user_map = self._current_user_map()
+        except ValueError as error:
+            raise HostedAuthError(403, "Workspace access is unavailable due to a server configuration error.") from error
+        if members is not None and email not in members:
+            raise HostedAuthError(403, "This account is not a member of this workspace.")
+        user = self.user_for(email, user_map=user_map)
         return Identity(email=email, user=user, admin=user in self.admins)
 
     def identify_bearer(self, headers) -> Identity:
@@ -398,11 +439,11 @@ class HostedConfig:
         if not self.tokens_file or not self.members_file:
             raise HostedAuthError(403, "API bearer authentication is not configured on this server.")
         try:
-            members = load_members_file(self.members_file)
-            records = _load_token_records(self.tokens_file)
-            user_map = read_user_map(self.user_map_file) if self.user_map_file else self.user_map
+            members = self._current_members()
+            records = self._current_tokens()
+            user_map = self._current_user_map()
         except ValueError as error:
-            raise HostedAuthError(403, f"API access unavailable: {error}") from error
+            raise HostedAuthError(403, "API access is unavailable due to a server configuration error.") from error
         candidate_digest = _token_digest(token)
         matched_email: str | None = None
         for entry in records:
@@ -412,7 +453,7 @@ class HostedConfig:
                 matched_email = str(entry["email"])
         if matched_email is None:
             raise HostedAuthError(401, "Invalid or revoked API token.")
-        if matched_email not in members:
+        if members is None or matched_email not in members:
             raise HostedAuthError(403, "This account is not a member of this workspace.")
         user = self.user_for(matched_email, user_map=user_map)
         return Identity(email=matched_email, user=user, admin=user in self.admins)

@@ -84,9 +84,9 @@ function createBoardViews() {
       return "Synced " + Math.floor(diffHr / 24) + "d ago";
     },
 
-    dueState(task) { return cardDueState(task, Date.now()); },
+    dueState(task) { return cardDueState(task, this.now || Date.now()); },
     dueDate(value) { return parseCardDueDate(value); },
-    dueDayDiff(value) { return cardDueDayDifference(value, new Date()); },
+    dueDayDiff(value) { return cardDueDayDifference(value, new Date(this.now || Date.now())); },
 
     dueClass(task) {
       const state = this.dueState(task);
@@ -358,9 +358,11 @@ function createBoardViews() {
 
     viewGroups() {
       const mode = this.mode;
+      const modeSettings = this.settings[mode];
+      if (!modeSettings) return [];
       const kind = this.viewKind();
-      const group = this.settings[mode].group;
-      const sort = this.settings[mode].sort || "default";
+      const group = modeSettings.group;
+      const sort = modeSettings.sort || "default";
       const collectionName = this.mode === "archive" ? ARCHIVE_COLLECTIONS[this.viewKind()] : this.mode;
       const ids = this.collections[collectionName];
       const tasks = this.tasks;

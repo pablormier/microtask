@@ -44,29 +44,41 @@ function escapeHtml(value) {
 }
 
 function protectMathSpans(source) {
+  const text = String(source || "");
   const mathList = [];
-  const pattern = /(?:^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1(?=\r?\n|$)|(`+)(?:[^\r\n`]|(?!\2)`)*?\2|(\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)|(\\\([\s\S]*?\\\)|\$(?!\s|\$)((?:\\\$|[^\$\r\n])+?)(?<!\s|\$)\$)/g;
+  let token = "MTMATH";
+  while (text.includes("@@" + token)) token += "_";
+  const pattern = /(?:^|\n)(`{3,}|~{3,})[^\n]*\n[\s\S]*?\n\1(?=\r?\n|$)|(`+)[^\r\n`]+\2|(\\\[[\s\S]*?\\\]|\$\$[\s\S]*?\$\$)|(\\\([\s\S]*?\\\)|\$(?!\s|\$)((?:\\\$|[^\$\r\n])+?)(?<!\s|\$)\$)/g;
 
-  const protectedSource = String(source || "").replace(pattern, (match, fence, inlineCode, displayMath, inlineMath) => {
+  const protectedSource = text.replace(pattern, (match, fence, inlineCode, displayMath, inlineMath) => {
     if (fence || inlineCode) return match;
     const math = displayMath || inlineMath;
     if (math) {
       const index = mathList.length;
       mathList.push(math);
-      return "@@MTMATH" + index + "@@";
+      return "@@" + token + index + "@@";
     }
     return match;
   });
-  return { protectedSource, mathList };
+  return { protectedSource, mathList, token };
 }
 
-function restoreMathSpans(html, mathList) {
+function restoreMathSpans(html, mathList, token = "MTMATH") {
   if (!mathList || !mathList.length) return html;
-  return String(html || "").replace(/@@MTMATH(\d+)@@/g, (match, indexStr) => {
+  const escapedToken = String(token).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const re = new RegExp("@@" + escapedToken + "(\\d+)@@", "g");
+  return String(html || "").replace(re, (match, indexStr) => {
     const index = parseInt(indexStr, 10);
     const math = mathList[index];
     return math != null ? escapeHtml(math) : match;
   });
+}
+
+function isSafeImageLinkHref(src) {
+  const value = String(src || "").trim();
+  if (!value) return false;
+  if (value.startsWith("/") || value.startsWith("./") || value.startsWith("../")) return !value.startsWith("//");
+  return /^https?:\/\//i.test(value);
 }
 
 function renderMarkdown(task, source) {
@@ -103,7 +115,7 @@ function renderMarkdown(task, source) {
   };
   const protectedMath = protectMathSpans(source || "");
   const raw = marked.parse(protectedMath.protectedSource, { gfm: true, breaks: false, renderer });
-  const restored = restoreMathSpans(raw, protectedMath.mathList);
+  const restored = restoreMathSpans(raw, protectedMath.mathList, protectedMath.token);
   const sanitized = DOMPurify.sanitize(restored, { USE_PROFILES: { html: true }, ADD_ATTR: ["target", "rel"] });
   if (typeof document !== "undefined" && typeof document.createElement === "function") {
     const container = document.createElement("div");
@@ -124,7 +136,7 @@ function renderMarkdown(task, source) {
     container.querySelectorAll("img[src]").forEach(img => {
       if (img.closest("a")) return;
       const src = img.getAttribute("src");
-      if (!src) return;
+      if (!isSafeImageLinkHref(src)) return;
       const link = document.createElement("a");
       link.className = "mt-image-link";
       link.setAttribute("href", src);
@@ -142,8 +154,12 @@ function renderMarkdown(task, source) {
   return sanitized;
 }
 
+function hasMarkdownLibs() {
+  return typeof window !== "undefined" && Boolean(window.marked && window.DOMPurify);
+}
+
 function renderPreview(task, el) {
-  if (!window.marked || !window.DOMPurify) return;
+  if (!hasMarkdownLibs()) return;
   const source = referenceSource(task, "body");
   el.innerHTML = renderMarkdown(task, source);
 }
@@ -163,7 +179,7 @@ function enableTaskCheckboxes(el) {
 // A text property (next action, processing instructions) as Markdown with card references linked.
 function renderTextProperty(task, field) {
   const value = String(task && task[field] || "");
-  if (!value || !window.marked || !window.DOMPurify) return escapeHtml(value);
+  if (!value || !hasMarkdownLibs()) return escapeHtml(value);
   return renderMarkdown(task, referenceSource(task, field, value));
 }
 
@@ -194,7 +210,7 @@ function formatTimeEntryRange(start, end) {
 }
 
 function renderCommentsHtml(task) {
-  if (!window.marked || !window.DOMPurify) return "";
+  if (!hasMarkdownLibs()) return "";
   const comments = Array.isArray(task && task.comments) ? task.comments : [];
   if (!comments.length) return "";
   const spans = ((task.reference_spans || {}).comments || []);
@@ -235,7 +251,7 @@ function renderTimeEntriesHtml(task) {
 
 // Comment and time history panels for standalone preview (`mt show`).
 function renderPropertyPanels(task, el) {
-  if (!window.marked || !window.DOMPurify) return;
+  if (!hasMarkdownLibs()) return;
   const sections = [];
 
   const comments = Array.isArray(task && task.comments) ? task.comments : [];

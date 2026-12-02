@@ -13,8 +13,10 @@ from collections.abc import Iterable
 from pathlib import Path
 import secrets
 import signal
+import socket
 import sys
 import threading
+import time
 from urllib.parse import parse_qs, unquote, urlencode, urlsplit
 
 APP_ROOT = Path(__file__).resolve().parent.parent
@@ -93,6 +95,12 @@ class TaskWebServer(ThreadingHTTPServer):
     def __init__(self, address: tuple[str, int], token: str, workspace: Workspace, allow_hosts: Iterable[str] = (),
                  *, demo: bool = False, hosted: web_hosted.HostedConfig | None = None,
                  require_secret: str | None = None, sign_out_url: str = ""):
+        host_literal = address[0].strip("[]")
+        try:
+            if host_literal and ipaddress.ip_address(host_literal).version == 6:
+                self.address_family = socket.AF_INET6
+        except ValueError:
+            pass
         super().__init__(address, TaskWebHandler)
         # The Sign out link of a single-user dashboard behind a proxy (a shared one keeps its URL in `hosted`).
         self.sign_out_url = sign_out_url
@@ -112,10 +120,16 @@ class TaskWebServer(ThreadingHTTPServer):
         self.sync.warning = transaction.read_sync_error(workspace)[1]
         self.app_version = application_version(APP_ROOT)
         self._cached_restart_notice = ""
+        self.version_check_interval = 30.0
+        self._last_version_check = time.monotonic()
 
     def restart_notice(self) -> str:
         if self._cached_restart_notice:
             return self._cached_restart_notice
+        now = time.monotonic()
+        if self.version_check_interval > 0 and now - self._last_version_check < self.version_check_interval:
+            return ""
+        self._last_version_check = now
         if application_version(APP_ROOT) != self.app_version:
             self._cached_restart_notice = "Application updated on disk; restart the dashboard to use the new version."
         return self._cached_restart_notice
@@ -127,18 +141,46 @@ MAX_BODY_BYTES = 10 * 1024 * 1024
 def split_host_header(value: str) -> tuple[str, int | None]:
     """Split a Host header into a lowercase host (IPv6 keeps its brackets) and a port."""
     value = value.strip().lower()
+    if not value:
+        return "", None
     if value.startswith("["):
-        host, _, rest = value.partition("]")
-        host, port = host + "]", rest[1:] if rest.startswith(":") else ""
+        host, sep, rest = value.partition("]")
+        if not sep:
+            return "", -1
+        if not rest:
+            return host + "]", None
+        if not rest.startswith(":"):
+            return "", -1
+        host, port = host + "]", rest[1:]
     else:
-        host, _, port = value.partition(":")
+        host, sep, port = value.partition(":")
+        if not sep:
+            return host, None
     if not port:
-        return host, None
+        return host, -1
     return host, int(port) if port.isdigit() else -1
+
+
+def etag_matches(header_value: str | None, etag: str) -> bool:
+    """True when an If-None-Match header matches `etag` (RFC 9110 §13.1.2 weak comparison)."""
+    if not header_value:
+        return False
+    raw = header_value.strip()
+    if raw == "*":
+        return True
+    target = etag[2:] if etag.startswith("W/") else etag
+    for part in raw.split(","):
+        candidate = part.strip()
+        if candidate.startswith("W/"):
+            candidate = candidate[2:]
+        if candidate == target:
+            return True
+    return False
 
 
 class TaskWebHandler(BaseHTTPRequestHandler):
     server: TaskWebServer
+    timeout = 30
 
     def host_allowed(self) -> bool:
         """Accept only the addresses this server is meant to be reached at, with its port.
@@ -150,10 +192,19 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         A server bound to all interfaces (0.0.0.0 or ::) has no single address to compare, so
         it accepts any IP literal, such as a LAN or Tailscale address, but never a DNS name.
         """
-        host, port = split_host_header(self.headers.get("Host", ""))
+        host_headers = self.headers.get_all("Host") if hasattr(self.headers, "get_all") else None
+        if host_headers is not None:
+            if len(host_headers) != 1:
+                return False
+            raw_host = host_headers[0]
+        else:
+            raw_host = self.headers.get("Host", "")
+        host, port = split_host_header(raw_host)
+        if not host or port == -1:
+            return False
         for entry in self.server.allow_hosts:
             name, allowed_port = split_host_header(entry)
-            if host == name and allowed_port in (None, port):
+            if name and host == name and allowed_port in (None, port):
                 return True
         if (80 if port is None else port) != self.server.server_address[1]:
             return False
@@ -235,6 +286,7 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
 
@@ -244,6 +296,8 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "same-origin")
         if nonce:
             self.send_header(
                 "Content-Security-Policy",
@@ -255,30 +309,60 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def send_vendor_file(self, path: Path, content_type: str) -> None:
-        body = path.read_bytes()
-        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
+        try:
+            st = path.stat()
+        except OSError:
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}-{st.st_ino:x}"'
         # Cached copies are revalidated on each load, so a changed file is never served stale.
-        status = HTTPStatus.NOT_MODIFIED if self.headers.get("If-None-Match") == etag else HTTPStatus.OK
+        status = HTTPStatus.NOT_MODIFIED if etag_matches(self.headers.get("If-None-Match"), etag) else HTTPStatus.OK
+        if status is HTTPStatus.NOT_MODIFIED:
+            self.send_response(status.value)
+            self.send_header("Content-Type", content_type)
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            return
+        try:
+            body = path.read_bytes()
+        except OSError:
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
         self.send_response(status.value)
         self.send_header("Content-Type", content_type)
         self.send_header("ETag", etag)
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
-        if status is HTTPStatus.NOT_MODIFIED:
-            self.end_headers()
-            return
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def send_attachment_file(self, path: Path) -> None:
         try:
+            st = path.stat()
+        except OSError:
+            self.send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+            return
+        etag = f'"{st.st_mtime_ns:x}-{st.st_size:x}-{st.st_ino:x}"'
+        status = HTTPStatus.NOT_MODIFIED if etag_matches(self.headers.get("If-None-Match"), etag) else HTTPStatus.OK
+        if status is HTTPStatus.NOT_MODIFIED:
+            self.send_response(status.value)
+            self.send_header("Content-Type", attachments.guess_content_type(path))
+            self.send_header("ETag", etag)
+            self.send_header("Cache-Control", "no-cache")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", attachments.attachment_csp(path))
+            if attachments.should_force_download(path):
+                self.send_header("Content-Disposition", attachments.content_disposition_attachment(path.name))
+            self.end_headers()
+            return
+        try:
             body = path.read_bytes()
         except OSError:
             self.send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
             return
-        etag = '"' + hashlib.sha256(body).hexdigest() + '"'
-        status = HTTPStatus.NOT_MODIFIED if self.headers.get("If-None-Match") == etag else HTTPStatus.OK
         self.send_response(status.value)
         self.send_header("Content-Type", attachments.guess_content_type(path))
         self.send_header("ETag", etag)
@@ -287,22 +371,18 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", attachments.attachment_csp(path))
         if attachments.should_force_download(path):
             self.send_header("Content-Disposition", attachments.content_disposition_attachment(path.name))
-        if status is HTTPStatus.NOT_MODIFIED:
-            self.end_headers()
-            return
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def write_scope(self, ws: Workspace, actor: web_hosted.Identity | None):
-        """One hold of the mutation lock around a write and its history commit.
+        """One hold of the mutation lock around a write and its local history recording.
 
-        In a shared workspace no other dashboard write can land between the action and its commit.
-        The commit stages every pending workspace path, so it may also hold changes that were
-        already waiting, such as shell edits or draft autosaves. Nothing inside waits on the
-        network: the commit is local, and the background sync runs after the lock is released.
+        No other dashboard write can land between the pre-read, the mutation, and its history
+        snapshot. Nothing inside waits on the network: local history writes to `.mt/history.sqlite`,
+        and background Git sync runs after the lock is released.
         """
-        return transaction.time_mutation_lock(ws) if actor is not None else contextlib.nullcontext()
+        return transaction.time_mutation_lock(ws)
 
     def handle_attachment_upload(self, actor: web_hosted.Identity | None = None) -> None:
         try:
@@ -371,7 +451,9 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         if is_v1:
             try:
                 ws = self.server.workspace.for_operation()
-                status, payload = web_v1.handle_v1_get(ws, url.path, parse_qs(url.query), actor=actor)
+                status, payload = web_v1.handle_v1_get(
+                    ws, url.path, parse_qs(url.query), actor=actor, cache=self.server.cache
+                )
             except ValueError as error:
                 self.send_json(HTTPStatus.CONFLICT, {"error": str(error)})
                 return
@@ -542,7 +624,7 @@ class TaskWebHandler(BaseHTTPRequestHandler):
                 actor,
                 action=path[len("/api/v1/"):],
                 source="remote" if used_bearer else "web",
-                require_snapshot=actor is not None and actor.admin and web_v1.v1_requires_snapshot(path, body),
+                require_snapshot=web_v1.v1_requires_snapshot(path, body),
                 unsynced=False,
                 handler=lambda: web_v1.handle_v1_post(ws, path, body, actor),
             )
@@ -563,7 +645,7 @@ class TaskWebHandler(BaseHTTPRequestHandler):
             actor,
             action=path[len("/api/"):],
             source="web",
-            require_snapshot=actor is not None and actor.admin and path in SNAPSHOT_BEFORE,
+            require_snapshot=path in SNAPSHOT_BEFORE,
             unsynced=path in UNSYNCED_ACTIONS,
             handler=lambda: handle_api_action(ws, path, body, actor),
         )
@@ -572,10 +654,15 @@ class TaskWebHandler(BaseHTTPRequestHandler):
         status, payload, history_warning = outcome
         if status == HTTPStatus.OK:
             # Actions return receipts; build the queried collection once, after success.
-            payload = {**dashboard_payload(self.server.workspace.for_operation(), self.server.cache,
-                                           api_token=self.api_token(actor), query=query, include=body.get("include"),
-                                           demo=self.server.demo, actor=actor.user if actor else None,
-                                           hosted=self.hosted_meta(actor), sign_out_url=self.server.sign_out_url),
+            try:
+                refreshed = dashboard_payload(self.server.workspace.for_operation(), self.server.cache,
+                                              api_token=self.api_token(actor), query=query, include=body.get("include"),
+                                              demo=self.server.demo, actor=actor.user if actor else None,
+                                              hosted=self.hosted_meta(actor), sign_out_url=self.server.sign_out_url)
+            except (OSError, ValueError) as error:
+                self.send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": f"change saved, but failed to refresh workspace: {error}"})
+                return
+            payload = {**refreshed,
                        "sync_warning": " ".join(part for part in (self.server.sync.current_warning(), history_warning) if part),
                        "sync_status": self.server.sync.status(),
                        "restart_notice": self.server.restart_notice(),
@@ -596,7 +683,8 @@ def dashboard_url(host: str, port: int, filters: dict | None = None) -> str:
     """Return the dashboard address, opening on the given board filters."""
     query = urlencode({key: "true" if value is True else value for key, value in (filters or {}).items()},
                       doseq=True)
-    return f"http://{host}:{port}/" + (f"?{query}" if query else "")
+    formatted_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    return f"http://{formatted_host}:{port}/" + (f"?{query}" if query else "")
 
 
 def serve_dashboard(workspace: Workspace, host: str, port: int, *, no_open: bool, filters: dict | None = None,
@@ -613,7 +701,7 @@ def serve_dashboard(workspace: Workspace, host: str, port: int, *, no_open: bool
     except OSError as error:
         print(f"error: failed to start web server: {error}", file=sys.stderr)
         return 1
-    actual_host, actual_port = server.server_address
+    actual_host, actual_port = server.server_address[0], server.server_address[1]
     url = dashboard_url(actual_host, actual_port, filters)
     if not no_open:
         cli_helpers.open_in_browser(url)

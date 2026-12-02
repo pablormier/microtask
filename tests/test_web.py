@@ -266,6 +266,7 @@ print(json.dumps({'body': payload['body'], 'hash': payload['content_hash'], 'exp
     def test_server_serves_vendored_files_and_refuses_other_paths(self) -> None:
         with mock.patch.dict(os.environ, {"MT_WORKSPACE": str(self.root)}):
             server = taskweb.TaskWebServer(("127.0.0.1", 0), "test-token", taskweb.Workspace.at(self.root))
+            server.version_check_interval = 0
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:
@@ -613,7 +614,7 @@ view_labels:
         timed_task = next(item for item in data if item["id"] == task.stem)
         self.assertEqual(timed_task["time_seconds"], 125)
         self.assertIn("savedTimeLabel(task)", rendered)
-        self.assertIn("mt-time-controls", rendered)
+        self.assertIn("mt-detail-timer", rendered)
 
     def test_deadlines_view_renders_title_and_description(self) -> None:
         self.write_task(
@@ -1388,7 +1389,7 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
             status, wrong_task_stop = self.post_json(
                 url + "api/time-stop", token, {"ref": doing["ref"]}
             )
-            self.assertEqual(status, 400)
+            self.assertEqual(status, 404)
             self.assertIn("no timer is running for", wrong_task_stop["error"])
             status, stopped_payload = self.post_json(
                 url + "api/time-stop", token, {"ref": inbox["ref"]}
@@ -1401,7 +1402,7 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
             status, last_stopped_payload = self.post_json(
                 url + "api/time-stop", token, {"ref": inbox["ref"]}
             )
-            self.assertEqual(status, 400, last_stopped_payload)
+            self.assertEqual(status, 404, last_stopped_payload)
 
             status, _ = self.post_json(url + "api/time-start", token, {"ref": doing["ref"]})
             self.assertEqual(status, 200)
@@ -1425,7 +1426,7 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
             self.assertEqual(cancelled["meta"]["time_running"], {})
             self.assertEqual(len(self.get_card(url, doing)["time_entries"]), 1)
             status, _ = self.post_json(url + "api/time-cancel", token, {"ref": doing["ref"]})
-            self.assertEqual(status, 400)
+            self.assertEqual(status, 404)
 
             status, error_payload = self.post_json(url + "api/move", "bad-token", {"ref": active["ref"], "status": "waiting"})
             self.assertEqual(status, 403)
@@ -2380,6 +2381,7 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
         with mock.patch.object(taskweb, "application_version", side_effect=lambda *_: next(versions)), \
              mock.patch.dict(os.environ, {"MT_WORKSPACE": str(self.root)}):
             server = taskweb.TaskWebServer(("127.0.0.1", 0), "test-token", taskweb.Workspace.at(self.root))
+            server.version_check_interval = 0
             thread = threading.Thread(target=server.serve_forever, daemon=True)
             thread.start()
             try:

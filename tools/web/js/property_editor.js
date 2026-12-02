@@ -32,10 +32,20 @@ function clearPropertyUnsaved(workspaceKey, cardId) {
   try { localStorage.removeItem(key); } catch (_) {}
 }
 
+function propertyValuesEqual(a, b) {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, idx) => item === b[idx]);
+  }
+  return false;
+}
+
 function createPropertyEditor() {
   return {
     form: null,
+    cardKind: "task",
     baseline: "",
+    baselineObj: null,
     baselineHash: "",
     conflict: false,
     errors: {},
@@ -58,21 +68,28 @@ function createPropertyEditor() {
       };
     },
 
-    comparable(value) {
+    comparableObject(value, kind = this.cardKind) {
       const source = value || {};
       const core = metadataCoreObject(source);
       delete core.status;
-      return JSON.stringify({
+      if (kind === "note") delete core.type;
+      return {
         title: source.title || "",
         ...core,
-        next_action: source.next_action || "",
+        ...(kind === "note" ? {} : { next_action: source.next_action || "" }),
         processing_instructions: source.processing_instructions || "",
-      });
+      };
+    },
+
+    comparable(value, kind = this.cardKind) {
+      return JSON.stringify(this.comparableObject(value, kind));
     },
 
     begin(task, defaults) {
+      this.cardKind = (task && task.kind) || "task";
       this.form = this.values(task, defaults);
-      this.baseline = this.comparable(this.form);
+      this.baselineObj = this.comparableObject(this.form, this.cardKind);
+      this.baseline = JSON.stringify(this.baselineObj);
       this.baselineHash = String(task && task.content_hash || "");
       this.hydrated = Boolean(task && typeof task.body === "string");
       this.conflict = false;
@@ -84,13 +101,13 @@ function createPropertyEditor() {
 
     // The properties whose values differ from the loaded card.
     changedFields() {
-      let baseline = {};
-      let current = {};
-      try { baseline = JSON.parse(this.baseline || "{}"); } catch (_) {}
-      try { current = JSON.parse(this.comparable(this.form)); } catch (_) {}
+      const baseline = this.baselineObj || (() => {
+        try { return JSON.parse(this.baseline || "{}"); } catch (_) { return {}; }
+      })();
+      const current = this.comparableObject(this.form, this.cardKind);
       const fields = {};
       for (const field of Object.keys(current)) {
-        if (JSON.stringify(current[field]) !== JSON.stringify(baseline[field])) fields[field] = this.form[field];
+        if (!propertyValuesEqual(current[field], baseline[field])) fields[field] = this.form[field];
       }
       return fields;
     },
@@ -124,7 +141,19 @@ function createPropertyEditor() {
       const backup = this.offer;
       if (!backup || !this.form) return;
       this.offer = null;
-      this.form = { ...this.form, ...backup.fields };
+      const sanitized = {};
+      const allowedStringFields = new Set([
+        "title", "priority", "type", "project", "topic", "due", "due_kind",
+        "next_action", "processing_instructions",
+      ]);
+      for (const [key, val] of Object.entries(backup.fields || {})) {
+        if (key === "tags") {
+          if (Array.isArray(val)) sanitized.tags = val.filter(item => typeof item === "string");
+        } else if (allowedStringFields.has(key) && (typeof val === "string" || val === null)) {
+          sanitized[key] = val === null ? "" : val;
+        }
+      }
+      this.form = { ...this.form, ...sanitized };
       if (backup.baseHash !== this.baselineHash) {
         this.conflict = true;
         this.staleBase = backup.baseHash || "stale";
@@ -146,16 +175,22 @@ function createPropertyEditor() {
 
     hydrate(task, defaults) {
       const oldForm = this.form || {};
-      let oldBaseline = {};
-      try { oldBaseline = JSON.parse(this.baseline || "{}"); } catch (_) {}
-      let prevComparable = {};
-      try { prevComparable = JSON.parse(this.comparable(oldForm)); } catch (_) {}
-      const form = this.values(task, defaults);
+      const oldBaseline = this.baselineObj || (() => {
+        try { return JSON.parse(this.baseline || "{}"); } catch (_) { return {}; }
+      })();
+      const prevComparable = this.comparableObject(oldForm, this.cardKind);
+      this.cardKind = (task && task.kind) || this.cardKind;
+      const baseValues = this.values(task, defaults);
+      const form = { ...baseValues };
       for (const field of Object.keys(form)) {
-        if (JSON.stringify(prevComparable[field]) !== JSON.stringify(oldBaseline[field])) form[field] = oldForm[field];
+        if (Object.prototype.hasOwnProperty.call(prevComparable, field) &&
+            !propertyValuesEqual(prevComparable[field], oldBaseline[field])) {
+          form[field] = oldForm[field];
+        }
       }
       this.form = form;
-      this.baseline = this.comparable(this.values(task, defaults));
+      this.baselineObj = this.comparableObject(baseValues, this.cardKind);
+      this.baseline = JSON.stringify(this.baselineObj);
       this.baselineHash = String(task && task.content_hash || "");
       this.hydrated = true;
       this.errors = {};
@@ -163,7 +198,13 @@ function createPropertyEditor() {
     },
 
     changed() {
-      return Boolean(this.form && this.comparable(this.form) !== this.baseline);
+      if (!this.form) return false;
+      if (!this.baselineObj) return this.comparable(this.form, this.cardKind) !== this.baseline;
+      const current = this.comparableObject(this.form, this.cardKind);
+      for (const field of Object.keys(current)) {
+        if (!propertyValuesEqual(current[field], this.baselineObj[field])) return true;
+      }
+      return false;
     },
 
     canApply(ctx, opts = {}) {

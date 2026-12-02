@@ -128,10 +128,7 @@ function createCaptureComposer() {
         _saved: null,
       };
       this.recoveryWarning = "";
-      this.zen = false;
-      this.zenView = "write";
-      this.zenMetaOpen = false;
-      this.previewHtml = "";
+      this.destroyZenWorkspace();
       this.message = "";
       this.messageError = false;
       if (ctx.clearStatus) ctx.clearStatus();
@@ -159,8 +156,10 @@ function createCaptureComposer() {
     },
 
     hasUnpersisted(ctx) {
-      if (!this.draft) return false;
-      return this.draft.state === "dirty" || this.draft.state === "saving" || this.draft.state === "conflict";
+      const isDirty = draft => Boolean(draft && (draft.state === "dirty" || draft.state === "saving" || draft.state === "conflict"));
+      if (isDirty(this.draft)) return true;
+      const drafts = ctx && ctx.store && Array.isArray(ctx.store.drafts) ? ctx.store.drafts : [];
+      return drafts.some(isDirty);
     },
 
     close(ctx) {
@@ -184,9 +183,7 @@ function createCaptureComposer() {
     async discard(ctx) {
       const draft = this.draft;
       if (!draft || this.saving) return;
-      if (!String(draft.body || "").trim() && !String(draft.title || "").trim() &&
-          !String(draft.instructions || "").trim() &&
-          !draft.content_hash) {
+      if (ctx && ctx.store && ctx.store.isEmpty(draft)) {
         this.close(ctx);
         this.message = "";
         this.messageError = false;
@@ -209,10 +206,11 @@ function createCaptureComposer() {
       if (draft.kind === "task") {
         if (!String(draft.body || "").trim() && !String(draft.title || "").trim()) return false;
         if (options.status && !ctx.taskStatuses.includes(options.status)) return false;
-        if (options.type && !Object.prototype.hasOwnProperty.call(ctx.taskTypePolicy, options.type)) return false;
+        const types = ctx.taskTypePolicy || {};
+        if (options.type && Object.keys(types).length && !Object.prototype.hasOwnProperty.call(types, options.type)) return false;
         return true;
       }
-      return Boolean(draft.body.trim());
+      return Boolean(String(draft.body || "").trim());
     },
 
     async save(ctx) {

@@ -89,16 +89,33 @@ function formatCardShortDate(value, now) {
   return date.toLocaleString(undefined, options);
 }
 
+function addMonthsClamped(base, deltaMonths) {
+  const year = base.getFullYear();
+  const targetMonthIndex = base.getMonth() + deltaMonths;
+  const targetYear = year + Math.floor(targetMonthIndex / 12);
+  const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  return new Date(
+    targetYear,
+    targetMonth,
+    Math.min(base.getDate(), maxDay),
+    base.getHours(),
+    base.getMinutes(),
+    base.getSeconds(),
+    base.getMilliseconds(),
+  );
+}
+
 function formatTimeUntil(target, now) {
   const diff = target.getTime() - now;
+  if (Number.isNaN(diff)) return "";
   const end = diff >= 0 ? target : new Date(now);
   const start = diff >= 0 ? new Date(now) : target;
   let months = (end.getFullYear() - start.getFullYear()) * 12 + (end.getMonth() - start.getMonth());
-  const anchor = new Date(start);
-  anchor.setMonth(anchor.getMonth() + months);
+  let anchor = addMonthsClamped(start, months);
   if (anchor.getTime() > end.getTime()) {
     months -= 1;
-    anchor.setMonth(anchor.getMonth() - 1);
+    anchor = addMonthsClamped(start, months);
   }
   let remaining = Math.max(0, end.getTime() - anchor.getTime());
   const weeks = Math.floor(remaining / 604800000);

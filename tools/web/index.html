@@ -39,11 +39,12 @@
       </div>
       <template x-if="ready">
         <div>
-
+          <div :inert="Boolean(selected || captureComposer.open)">
 {view_focus}
 {view_cards}
 {view_deadlines}
 {view_drafts}
+          </div>
 {drawer}
 {capture_composer}
 {quick_search}
@@ -75,11 +76,11 @@
       </div>
     </footer>
     <div class="mt-toast-region" aria-live="polite">
-      <template x-if="toast">
-        <div class="mt-toast" :class="{ 'is-error': toast.error }" :role="toast.error ? 'alert' : 'status'" :key="toast.id">
-          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" x-show="!toast.error"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
-          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" x-show="toast.error"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
-          <span class="mt-toast-text" x-text="toast.text"></span>
+      <template x-for="item in (toast ? [toast] : [])" :key="item.id">
+        <div class="mt-toast" :class="{ 'is-error': item.error }" :role="item.error ? 'alert' : 'status'">
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" x-show="!item.error"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+          <svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" x-show="item.error"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>
+          <span class="mt-toast-text" x-text="item.text"></span>
           <button type="button" class="mt-button mt-button-quiet mt-button-icon mt-button-compact mt-toast-close" aria-label="Dismiss message" @click="dismissToast()"><svg class="mt-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 6 12 12M6 18 18 6"/></svg></button>
         </div>
       </template>

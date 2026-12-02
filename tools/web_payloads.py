@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path
@@ -101,16 +102,13 @@ def extract_excerpt(text: str, max_len: int = 180) -> str:
     return excerpt
 
 
+@lru_cache(maxsize=2048)
+def _cached_summary_fields(body: str, raw: str) -> tuple[str, str]:
+    return (extract_excerpt(body), hashlib.sha256(raw.encode("utf-8")).hexdigest())
+
+
 def _card_summary_fields(task: store.Card) -> tuple[str, str]:
-    cached = getattr(task, "_summary_fields", None)
-    if cached is not None:
-        return cached
-    fields = (extract_excerpt(task.body), hashlib.sha256(task.raw.encode("utf-8")).hexdigest())
-    try:
-        object.__setattr__(task, "_summary_fields", fields)
-    except AttributeError:
-        pass
-    return fields
+    return _cached_summary_fields(task.body, task.raw)
 
 
 def task_to_dict(
@@ -135,19 +133,19 @@ def task_to_dict(
     time_entries = fm.get("time_entries", [])
     excerpt, content_hash = _card_summary_fields(task)
     result = {
-        "id": fm["id"],
+        "id": str(fm.get("id") or task.path.stem),
         "kind": task.kind,
         "ref": f"@{task.short_ref}",
         "status": fm.get("status", ""),
-        "priority": fm["priority"],
+        "priority": fm.get("priority", ""),
         "order": fm.get("order") or "",
         "type": fm.get("type", ""),
         "project": fm.get("project"),
         "topic": fm.get("topic"),
         "due": fm.get("due"),
         "due_kind": store.due_kind_value(fm),
-        "created": fm["created"],
-        "updated": fm["updated"],
+        "created": fm.get("created", ""),
+        "updated": fm.get("updated", ""),
         "completed": fm.get("completed", ""),
         "claimed_by": fm.get("claimed_by"),
         "claimed_at": fm.get("claimed_at"),
@@ -288,15 +286,19 @@ def request_query(ws: Workspace, values: object) -> card_query.Query:
 
 
 def view_topic_trees(ws: Workspace, cards: list[store.Card], query: card_query.Query, *, now: datetime,
-                     done_cutoff: object, topics: list[str]) -> dict[str, list[dict[str, object]]]:
+                     done_cutoff: object, topics: list[str],
+                     precomputed: dict[str, list[str]] | None = None) -> dict[str, list[dict[str, object]]]:
     """The topics panel's tree for each view that shows it, counting the cards that view would show.
 
     Counts follow every filter except the topic itself, so choosing a topic does not zero the
     others. Every workspace topic stays in each tree, with no count where the view has none.
     """
     by_id = {str(card.frontmatter.get("id") or card.path.stem): card for card in cards}
-    found = collection_results(cards, replace(query, topic=(), no_subtopics=False), now=now, done_cutoff=done_cutoff,
-                               open_statuses=store.open_statuses(ws))
+    if precomputed is not None and not query.topic and not query.no_subtopics:
+        found = precomputed
+    else:
+        found = collection_results(cards, replace(query, topic=(), no_subtopics=False), now=now, done_cutoff=done_cutoff,
+                                   open_statuses=store.open_statuses(ws))
     trees = {}
     for view in ("tasks", "notes", "archive"):
         counts: dict[str, int] = {}
@@ -322,10 +324,10 @@ def dashboard_payload(ws: Workspace, cache: store.CardCache, *, api_token: str =
                       hosted: dict | None = None, sign_out_url: str = "") -> dict:
     """Collections for ``query`` plus only the card summaries a client needs to show them.
 
-    ``tasks`` holds the cards in any collection, the targets of saved drafts, and the
-    ``include`` IDs (the open card and its navigation trail), which are echoed back.
-    Workspace-wide figures are in ``meta``. In a shared workspace ``actor`` is the signed-in
-    person: focus and drafts are theirs, and ``hosted`` names them in ``meta``.
+    ``tasks`` holds the cards in any collection and the ``include`` IDs (the open card and
+    its navigation trail), which are echoed back. Workspace-wide figures are in ``meta``.
+    In a shared workspace ``actor`` is the signed-in person: focus and drafts are theirs,
+    and ``hosted`` names them in ``meta``.
     """
     transaction.migrate_legacy_timers_if_pending(ws)
     cfg = store.policy(ws)
@@ -358,11 +360,11 @@ def dashboard_payload(ws: Workspace, cache: store.CardCache, *, api_token: str =
             ordered, card_query.DEFAULT, now=now, open_statuses=store.open_statuses(ws), done_cutoff=default_cutoff)
     meta["collection_totals"] = {name: len(ids) for name, ids in unfiltered.items()}
     meta["topic_trees"] = view_topic_trees(ws, ordered, query, now=now, done_cutoff=done_cutoff,
-                                           topics=[*meta["workspace_usage"]["topic"], *operations.suggested_topics(cfg)])
-    drafts = draft_list_payload(ws.root, actor)
+                                           topics=[*meta["workspace_usage"]["topic"], *operations.suggested_topics(cfg)],
+                                           precomputed=collections)
     included = included_ids(include)
     wanted = {identity for ids in collections.values() for identity in ids} | set(included)
-    meta["draft_count"] = len(drafts)
+    meta["draft_count"] = len(draft_store.list_drafts(ws.root, actor))
     # The Focus view shows only open cards that pass the filters, so send the focus entries for those.
     shown = set(collections["open"])
     for key in ("candidates", "alerts"):
@@ -370,12 +372,12 @@ def dashboard_payload(ws: Workspace, cache: store.CardCache, *, api_token: str =
     meta["focus"]["followup_ids"] = [identity for identity in meta["focus"]["followup_ids"] if identity in shown]
     # Changes when any card is added, removed, renamed or converted, so an open card can refresh its references.
     meta["reference_revision"] = hashlib.sha256(json.dumps(sorted(
-        [str(card.frontmatter["id"]), f"@{card.short_ref}", card.title, card.kind] for card in ordered
+        [str(card.frontmatter.get("id") or card.path.stem), f"@{card.short_ref}", card.title, card.kind] for card in ordered
     )).encode("utf-8")).hexdigest()[:16]
 
     selected_cards = [
         card for card in ordered
-        if str(card.frontmatter["id"]) in wanted
+        if str(card.frontmatter.get("id") or card.path.stem) in wanted
     ]
     return {
         "tasks": [task_to_dict(card, ws=ws, detail=False, cfg=cfg, rank=rank, now=now) for card in selected_cards],

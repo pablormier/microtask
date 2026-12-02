@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from http import HTTPStatus
 import io
@@ -56,16 +57,24 @@ class BackgroundSync:
             self.thread.start()
 
     def run(self, ws: Workspace) -> None:
-        while True:
-            warning = sync_once(ws.for_operation())
+        try:
+            while True:
+                try:
+                    warning = sync_once(ws.for_operation())
+                except Exception as error:
+                    warning = f"automatic sync failed: {error}"
+                with self.lock:
+                    self.warning = warning
+                    if not warning:
+                        self.last_synced_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                    if not self.again:
+                        self.thread = None
+                        return
+                    self.again = False
+        finally:
             with self.lock:
-                self.warning = warning
-                if not warning:
-                    self.last_synced_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-                if not self.again:
+                if self.thread is threading.current_thread():
                     self.thread = None
-                    return
-                self.again = False
 
     def wait(self, timeout: float | None = None) -> None:
         with self.lock:
@@ -119,6 +128,8 @@ def _run_operation(ws: Workspace, action, message: str, *, include_saved_ref: bo
         raise
     except store.RollbackError as error:
         return HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(error)}
+    except store.NotFoundError as error:
+        return HTTPStatus.NOT_FOUND, {"error": str(error)}
     except store.ConflictError as error:
         payload: dict[str, object] = {"error": str(error), "conflict": True}
         if error.sync_needed:
@@ -212,7 +223,7 @@ def handle_draft_save(ws: Workspace, body: dict, by: str | None = None) -> tuple
     expected_hash = body.get("expected_hash")
     if expected_hash is not None and not _valid_sha256(expected_hash):
         return HTTPStatus.BAD_REQUEST, {"error": "expected_hash must be a SHA-256 hash when updating a draft"}
-    if not isinstance(body.get("body"), str):
+    if not isinstance(body.get("body"), str) or not valid_utf8(body["body"]):
         return HTTPStatus.BAD_REQUEST, {"error": "body must be valid UTF-8 text"}
     kind = body.get("kind")
     # Drafts are always new cards. The field stays optional for older clients.
@@ -230,20 +241,27 @@ def handle_draft_save(ws: Workspace, body: dict, by: str | None = None) -> tuple
             continue
         value = body[field]
         if field == "tags":
-            if not isinstance(value, list) or any(not isinstance(tag, str) for tag in value):
-                return HTTPStatus.BAD_REQUEST, {"error": "tags must be an array of strings"}
+            if not isinstance(value, list) or any(not isinstance(tag, str) or not valid_utf8(tag) for tag in value):
+                return HTTPStatus.BAD_REQUEST, {"error": "tags must be an array of valid UTF-8 strings"}
         elif value is not None and not isinstance(value, str):
             return HTTPStatus.BAD_REQUEST, {"error": f"{field} must be text or null"}
         if isinstance(value, str) and not valid_utf8(value):
             return HTTPStatus.BAD_REQUEST, {"error": f"{field} must be valid UTF-8 text"}
         fields[field] = value
     if "instructions" in body:
-        fields["instructions"] = body["instructions"]
-    fields.update(capture_id=body.get("capture_id"), created=body.get("created"))
+        instructions = body["instructions"]
+        if instructions is not None and (not isinstance(instructions, str) or not valid_utf8(instructions)):
+            return HTTPStatus.BAD_REQUEST, {"error": "instructions must be valid UTF-8 text or null"}
+        fields["instructions"] = instructions
+    for opt_field in ("capture_id", "created"):
+        opt_value = body.get(opt_field)
+        if opt_value is not None and (not isinstance(opt_value, str) or not valid_utf8(opt_value)):
+            return HTTPStatus.BAD_REQUEST, {"error": f"{opt_field} must be valid UTF-8 text or null"}
+        fields[opt_field] = opt_value
     origin = body.get("origin")
     if origin is not None:
-        if not isinstance(origin, str) or len(origin) > 512:
-            return HTTPStatus.BAD_REQUEST, {"error": "origin must be a short string"}
+        if not isinstance(origin, str) or not valid_utf8(origin) or len(origin) > 512:
+            return HTTPStatus.BAD_REQUEST, {"error": "origin must be a short UTF-8 string"}
         fields["origin"] = origin
     if (expected_hash is None and not title.strip()
             and not body["body"].strip() and not str(body.get("instructions") or "").strip()):
@@ -292,13 +310,6 @@ def handle_draft_finish(ws: Workspace, body: dict, by: str | None = None) -> tup
     expected_hash = body.get("expected_hash")
     if not _valid_sha256(expected_hash):
         return HTTPStatus.BAD_REQUEST, {"error": "expected_hash must be a SHA-256 hash"}
-    if by is not None:
-        try:
-            draft_store.read(ws.root, draft_id, by)
-        except draft_store.DraftNotFound:
-            return HTTPStatus.NOT_FOUND, {"error": "draft not found"}
-        except (OSError, ValueError):
-            pass  # The operation reports a malformed or missing draft itself.
     return _run_operation(
         ws,
         lambda ws: operations.op_draft_save(
@@ -634,8 +645,11 @@ def handle_focus(ws: Workspace, item: dict, body: dict, by: str | None = None) -
 
 
 def handle_focus_clear(ws: Workspace, body: dict, by: str | None = None) -> tuple[HTTPStatus, dict]:
-    operations.op_focus(ws, card_query.DEFAULT, clear=True, by=by, focus_user=by)
-    return HTTPStatus.OK, {"message": "Focus cleared"}
+    return _run_operation(
+        ws,
+        lambda resolved: operations.op_focus(resolved, card_query.DEFAULT, clear=True, by=by, focus_user=by),
+        "Focus cleared",
+    )
 
 
 def handle_topic_rename(ws: Workspace, body: dict, by: str | None = None) -> tuple[HTTPStatus, dict]:
@@ -649,76 +663,64 @@ def handle_topic_rename(ws: Workspace, body: dict, by: str | None = None) -> tup
     )
 
 
-DRAFT_ACTION_HANDLERS = {
-    "/api/draft-save": handle_draft_save,
-    "/api/draft-discard": handle_draft_discard,
-    "/api/draft-finish": handle_draft_finish,
+@dataclass(frozen=True)
+class ActionSpec:
+    handler: object
+    needs_item: bool = True
+    hosted_only: bool = False
+    admin_only: bool = False
+    snapshot_before: bool = False
+    unsynced: bool = False
+    pass_admin: bool = False
+
+
+ACTION_SPECS: dict[str, ActionSpec] = {
+    "/api/draft-save": ActionSpec(handle_draft_save, needs_item=False, unsynced=True),
+    "/api/draft-discard": ActionSpec(handle_draft_discard, needs_item=False, unsynced=True),
+    "/api/draft-finish": ActionSpec(handle_draft_finish, needs_item=False),
+    "/api/card-edit": ActionSpec(handle_card_edit),
+    "/api/card-metadata": ActionSpec(handle_card_metadata),
+    "/api/checkbox": ActionSpec(handle_checkbox),
+    "/api/review": ActionSpec(handle_review),
+    "/api/move": ActionSpec(handle_move),
+    "/api/order": ActionSpec(handle_order),
+    "/api/comment": ActionSpec(handle_comment),
+    "/api/comment-edit": ActionSpec(handle_comment_edit, pass_admin=True),
+    "/api/comment-delete": ActionSpec(handle_comment_delete, snapshot_before=True, pass_admin=True),
+    "/api/time-start": ActionSpec(handle_time_start),
+    "/api/time-stop": ActionSpec(handle_time_stop),
+    "/api/time-cancel": ActionSpec(handle_time_cancel),
+    "/api/done": ActionSpec(handle_done),
+    "/api/convert": ActionSpec(handle_convert),
+    "/api/archive": ActionSpec(handle_flag_update("archived", "Archive updated")),
+    "/api/hidden": ActionSpec(handle_flag_update("hidden", "Visibility updated")),
+    "/api/delete": ActionSpec(handle_delete, hosted_only=True, admin_only=True, snapshot_before=True),
+    "/api/takeover": ActionSpec(handle_takeover, hosted_only=True, admin_only=True, snapshot_before=True),
+    "/api/focus": ActionSpec(handle_focus, hosted_only=True, unsynced=True),
+    "/api/topic-rename": ActionSpec(handle_topic_rename, needs_item=False, hosted_only=True, admin_only=True, snapshot_before=True),
+    "/api/focus-clear": ActionSpec(handle_focus_clear, needs_item=False, hosted_only=True, unsynced=True),
 }
 
-ITEM_ACTION_HANDLERS = {
-    "/api/card-edit": handle_card_edit,
-    "/api/card-metadata": handle_card_metadata,
-    "/api/checkbox": handle_checkbox,
-    "/api/review": handle_review,
-    "/api/move": handle_move,
-    "/api/order": handle_order,
-    "/api/comment": handle_comment,
-    "/api/comment-edit": handle_comment_edit,
-    "/api/comment-delete": handle_comment_delete,
-    "/api/time-start": handle_time_start,
-    "/api/time-stop": handle_time_stop,
-    "/api/time-cancel": handle_time_cancel,
-    "/api/done": handle_done,
-    "/api/convert": handle_convert,
-    "/api/archive": handle_flag_update("archived", "Archive updated"),
-    "/api/hidden": handle_flag_update("hidden", "Visibility updated"),
-}
-
-# Actions that exist only in a shared workspace (the single-user dashboard has no such endpoints).
-# The first group needs an administrator; the second is open to everyone who is signed in.
-HOSTED_ADMIN_ITEM_HANDLERS = {
-    "/api/delete": handle_delete,
-    "/api/takeover": handle_takeover,
-}
-HOSTED_ITEM_HANDLERS = {
-    "/api/focus": handle_focus,
-}
-HOSTED_ADMIN_HANDLERS = {
-    "/api/topic-rename": handle_topic_rename,
-}
-HOSTED_HANDLERS = {
-    "/api/focus-clear": handle_focus_clear,
-}
-# Actions that remove or overwrite work. A pre-mutation local history snapshot is required before they run.
-SNAPSHOT_BEFORE = {"/api/delete", "/api/takeover", "/api/topic-rename", "/api/comment-delete"}
+# Derived sets kept for callers in taskweb.py and tests.
+SNAPSHOT_BEFORE = {path for path, spec in ACTION_SPECS.items() if spec.snapshot_before}
 
 
 def handle_api_action(ws: Workspace, path: str, body: dict, actor=None) -> tuple[HTTPStatus, dict]:
     """Run one dashboard action. `actor` is the signed-in person of a shared workspace, or None for one person."""
-    by = actor.user if actor is not None else None
-    draft_handler = DRAFT_ACTION_HANDLERS.get(path)
-    if draft_handler is not None:
-        return draft_handler(ws, body, by)
-
-    if actor is not None and path in {**HOSTED_ADMIN_HANDLERS, **HOSTED_HANDLERS}:
-        if path in HOSTED_ADMIN_HANDLERS and not actor.admin:
-            return HTTPStatus.FORBIDDEN, {"error": ADMIN_ONLY_MESSAGE}
-        return {**HOSTED_ADMIN_HANDLERS, **HOSTED_HANDLERS}[path](ws, body, by)
-
-    item_handler = ITEM_ACTION_HANDLERS.get(path)
-    if item_handler is None and actor is not None:
-        item_handler = {**HOSTED_ADMIN_ITEM_HANDLERS, **HOSTED_ITEM_HANDLERS}.get(path)
-        if path in HOSTED_ADMIN_ITEM_HANDLERS and not actor.admin:
-            return HTTPStatus.FORBIDDEN, {"error": ADMIN_ONLY_MESSAGE}
-    if item_handler is None:
+    spec = ACTION_SPECS.get(path)
+    if spec is None or (spec.hosted_only and actor is None):
         return HTTPStatus.NOT_FOUND, {"error": "not found"}
-
+    if spec.admin_only and not (actor and actor.admin):
+        return HTTPStatus.FORBIDDEN, {"error": ADMIN_ONLY_MESSAGE}
+    by = actor.user if actor is not None else None
+    if not spec.needs_item:
+        return spec.handler(ws, body, by)
     item = item_by_ref(ws, body.get("ref"))
     if item is None:
         return HTTPStatus.BAD_REQUEST, {"error": "unknown item ref"}
-    if path in {"/api/comment-edit", "/api/comment-delete"}:
-        return item_handler(ws, item, body, by, is_admin=bool(actor and actor.admin))
-    return item_handler(ws, item, body, by)
+    if spec.pass_admin:
+        return spec.handler(ws, item, body, by, is_admin=bool(actor and actor.admin))
+    return spec.handler(ws, item, body, by)
 
 
 ADMIN_ONLY_MESSAGE = "Only a workspace administrator can do this."
