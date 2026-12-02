@@ -2329,6 +2329,313 @@ def op_store_attachment(
     )
 
 
+def _rewrite_card_attachment_links(
+    card: Card,
+    old_norm: str,
+    new_norm: str,
+    timestamp: str,
+) -> tuple[bytes | None, int]:
+    properties, body = card_format.parse_document(card.raw, expected_kind=card.kind)
+    total = 0
+    new_body, count = attachments.rewrite_attachment_targets(body, old_norm, new_norm)
+    total += count
+    for key in ("next_action", "processing_instructions"):
+        value = properties.get(key)
+        if isinstance(value, str) and value:
+            rewritten, n = attachments.rewrite_attachment_targets(value, old_norm, new_norm)
+            if n:
+                properties[key] = rewritten
+                total += n
+    comments = properties.get("comments")
+    if isinstance(comments, list):
+        new_comments = []
+        comments_changed = False
+        for comment in comments:
+            if isinstance(comment, dict) and isinstance(comment.get("text"), str):
+                rewritten, n = attachments.rewrite_attachment_targets(comment["text"], old_norm, new_norm)
+                if n:
+                    updated_comment = dict(comment)
+                    updated_comment["text"] = rewritten
+                    new_comments.append(updated_comment)
+                    comments_changed = True
+                    total += n
+                    continue
+            new_comments.append(comment)
+        if comments_changed:
+            properties["comments"] = new_comments
+    if not total:
+        return None, 0
+    properties["updated"] = timestamp
+    return card_format.render_document(properties, new_body, expected_kind=card.kind).encode("utf-8"), total
+
+
+def _move_attachment_locked(
+    resolved: Workspace,
+    old_path: str,
+    new_path: str,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+    by: str | None = None,
+) -> WriteResult:
+    _require_mutation_lock(resolved)
+    attachments_root = resolved.attachments_root()
+    if attachments_root.is_symlink():
+        raise ValidationError("attachments/ must not be a symbolic link")
+    if attachments_root.exists() and not attachments_root.is_dir():
+        raise ValidationError("attachments exists but is not a directory")
+    if not attachments_root.is_dir():
+        raise NotFoundError(f"attachment not found: attachments/{old_path}")
+
+    old_arg = attachments.normalize_attachment_arg(old_path, attachments_root)
+    new_arg = attachments.normalize_attachment_arg(new_path)
+    src = attachments.resolve_attachment_path(attachments_root, old_arg)
+    if src is None:
+        raise NotFoundError(f"attachment not found: attachments/{old_arg}")
+    new_sub = attachments.validate_relative_subpath(new_arg)
+    if new_sub is None:
+        raise InputError(f"invalid attachment destination: {new_path}", exit_code=2)
+
+    old_norm = src.relative_to(attachments_root.resolve()).as_posix()
+    new_norm = new_sub.as_posix()
+    if old_norm == new_norm:
+        return WriteResult(
+            card=None,
+            receipt={
+                "saved": False,
+                "dry_run": dry_run,
+                "moved": False,
+                "from": f"attachments/{old_norm}",
+                "to": f"attachments/{new_norm}",
+                "links_updated": 0,
+                "cards": [],
+                "drafts": [],
+            },
+            message=f"Attachment already at attachments/{new_norm}.",
+            changed=False,
+        )
+
+    dst = attachments_root / new_sub
+    current_dir = attachments_root
+    for part in new_sub.parts[:-1]:
+        current_dir = current_dir / part
+        if current_dir.is_symlink() or (current_dir.exists() and not current_dir.is_dir()):
+            raise ValidationError(f"invalid destination path: attachments/{new_norm}")
+    if dst.is_symlink() or (dst.exists() and not dst.is_file()):
+        raise ValidationError(f"invalid destination path: attachments/{new_norm}")
+    if dst.exists() and not force:
+        raise ConflictError(f"attachment already exists at attachments/{new_norm}; pass --force to overwrite")
+
+    username = current_username(by, ws=resolved)
+    base = resolved.root
+    timestamp = now_stamp()
+    changes: dict[str, bytes] = {}
+    expected: dict[str, bytes] = {}
+    card_records: list[dict[str, object]] = []
+    claimed: list[str] = []
+    total_links = 0
+
+    for card in discover(ws=resolved):
+        updated_bytes, count = _rewrite_card_attachment_links(card, old_norm, new_norm, timestamp)
+        if updated_bytes is None:
+            continue
+        try:
+            check_claim(card, username)
+        except ValueError:
+            claimed.append(f"@{card.short_ref} (claimed by {card.frontmatter.get('claimed_by')})")
+            continue
+        if card.path.is_symlink():
+            raise ValidationError(f"cannot edit a symlinked card: {card.path}")
+        relative = card.path.relative_to(base).as_posix()
+        original = card.path.read_bytes()
+        if original != card.raw.encode("utf-8"):
+            raise ConflictError(f"conflict: card changed while planning: {relative}")
+        changes[relative] = updated_bytes
+        expected[relative] = original
+        total_links += count
+        card_records.append({
+            "ref": f"@{card.short_ref}",
+            "path": relative,
+            "title": card.title,
+            "links": count,
+        })
+
+    if claimed:
+        raise ConflictError(
+            f"cannot move attachment: referenced by card(s) claimed by someone else: {', '.join(claimed)}. "
+            "Release the claim or pass --by with the claiming username; nothing was changed",
+            exit_code=1,
+        )
+
+    draft_plans: list[dict[str, object]] = []
+    draft_records: list[dict[str, object]] = []
+    for draft in draft_store.list_drafts(resolved.root):
+        draft_count = 0
+        new_body, body_count = attachments.rewrite_attachment_targets(str(draft.get("body") or ""), old_norm, new_norm)
+        draft_count += body_count
+        instructions = draft.get("instructions")
+        new_instructions = instructions
+        if isinstance(instructions, str) and instructions:
+            rewritten_inst, inst_count = attachments.rewrite_attachment_targets(instructions, old_norm, new_norm)
+            if inst_count:
+                new_instructions = rewritten_inst
+                draft_count += inst_count
+        if not draft_count:
+            continue
+        total_links += draft_count
+        draft_plans.append({
+            "draft": draft,
+            "body": new_body,
+            "instructions": new_instructions,
+        })
+        draft_records.append({
+            "id": draft["id"],
+            "path": f"drafts/{draft['id']}.md",
+            "title": draft.get("title", ""),
+            "links": draft_count,
+        })
+
+    receipt: dict[str, object] = {
+        "saved": not dry_run,
+        "dry_run": dry_run,
+        "moved": not dry_run,
+        "from": f"attachments/{old_norm}",
+        "to": f"attachments/{new_norm}",
+        "links_updated": total_links,
+        "cards": card_records,
+        "drafts": draft_records,
+    }
+    if dry_run:
+        return WriteResult(
+            card=None,
+            receipt=receipt,
+            message=(
+                f"Would move attachments/{old_norm} -> attachments/{new_norm} "
+                f"({total_links} link(s) across {len(card_records)} card(s) and {len(draft_records)} draft(s))."
+            ),
+            changed=False,
+        )
+
+    src_bytes = src.read_bytes()
+    dst_before = dst.read_bytes() if dst.is_file() else None
+    created_dirs: list[Path] = []
+    probe = dst.parent
+    while probe != attachments_root and not probe.exists():
+        created_dirs.append(probe)
+        probe = probe.parent
+    for directory in reversed(created_dirs):
+        directory.mkdir(exist_ok=True)
+
+    cards_applied = False
+    try:
+        card_format.atomic_write(dst, src_bytes)
+        src.unlink()
+        if changes:
+            _apply_item_transaction(
+                resolved,
+                changes,
+                expected,
+                failure_prefix="attachment move failed",
+            )
+            cards_applied = True
+        for plan in draft_plans:
+            draft = plan["draft"]
+            fields = {
+                "kind": draft["kind"],
+                "mode": draft["mode"],
+                "title": draft["title"],
+                "capture_id": draft["capture_id"],
+            }
+            if draft.get("origin") is not None:
+                fields["origin"] = draft["origin"]
+            if plan["instructions"] is not None:
+                fields["instructions"] = plan["instructions"]
+            draft_store.save(
+                resolved.root,
+                draft_id=str(draft["id"]),
+                fields=fields,
+                body=str(plan["body"]),
+                now=timestamp,
+                expected_content_hash=str(draft["content_hash"]),
+                viewer=draft.get("owner") if isinstance(draft.get("owner"), str) else None,
+            )
+    except Exception:
+        if cards_applied:
+            for relative, orig_bytes in expected.items():
+                try:
+                    card_format.atomic_write(base / relative, orig_bytes)
+                except OSError:
+                    pass
+        try:
+            card_format.atomic_write(src, src_bytes)
+        except OSError:
+            pass
+        try:
+            if dst_before is None:
+                dst.unlink(missing_ok=True)
+            else:
+                card_format.atomic_write(dst, dst_before)
+        except OSError:
+            pass
+        for directory in created_dirs:
+            try:
+                directory.rmdir()
+            except OSError:
+                break
+        raise
+
+    ctx = history.current_context()
+    history_warning = history.record_attachment_event(
+        resolved,
+        actor=by or (ctx.actor if ctx is not None else store.current_username(ws=resolved)),
+        source=ctx.source if ctx is not None else "cli",
+        path=f"attachments/{new_norm}",
+        size_bytes=len(src_bytes),
+        filename=f"{old_norm} -> {new_norm}",
+        action="move",
+    )
+    return WriteResult(
+        card=None,
+        receipt=receipt,
+        message=(
+            f"Moved attachments/{old_norm} -> attachments/{new_norm} "
+            f"({total_links} link(s) across {len(card_records)} card(s) and {len(draft_records)} draft(s))."
+        ),
+        changed=True,
+        history_warning=history_warning,
+    )
+
+
+def op_move_attachment(
+    ws: Workspace | None,
+    old_path: str,
+    new_path: str,
+    *,
+    force: bool = False,
+    dry_run: bool = False,
+    by: str | None = None,
+    sync: bool = True,
+    quiet_sync: bool = True,
+) -> WriteResult:
+    """Move or rename an attachment under attachments/ and rewrite existing card/draft links."""
+    return _run_write_operation(
+        ws,
+        lambda resolved: _move_attachment_locked(
+            resolved,
+            old_path,
+            new_path,
+            force=force,
+            dry_run=dry_run,
+            by=by,
+        ),
+        sync=sync and not dry_run,
+        quiet_sync=quiet_sync,
+        action="move-attachment",
+        by=by,
+        require_history=not dry_run,
+    )
+
+
 def op_restore(
     ws: Workspace | None,
     event_id: int,

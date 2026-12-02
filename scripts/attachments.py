@@ -160,6 +160,17 @@ def validate_relative_subpath(rel_path: str) -> Path | None:
     return Path(*parts)
 
 
+def normalize_attachment_arg(raw: str, attachments_root: Path | None = None) -> str:
+    """Normalize a user-supplied attachment path relative to attachments/."""
+    value = raw.strip()
+    if attachments_root is not None and resolve_attachment_path(attachments_root, value) is not None:
+        return value
+    for prefix in ("../attachments/", "./attachments/", "attachments/"):
+        if value.startswith(prefix):
+            return value[len(prefix):]
+    return value
+
+
 def resolve_attachment_path(attachments_root: Path, rel_path: str) -> Path | None:
     """Resolve an existing non-symlink file strictly inside attachments_root."""
     subpath = validate_relative_subpath(rel_path)
@@ -199,3 +210,42 @@ def extract_attachment_targets(text: str) -> list[str]:
             seen.add(rel)
             targets.append(rel)
     return targets
+
+
+def rewrite_attachment_targets(text: str, old_rel: str, new_rel: str) -> tuple[str, int]:
+    """Rewrite ../attachments/<old_rel> Markdown links outside code blocks/spans."""
+    old_sub = validate_relative_subpath(old_rel)
+    new_sub = validate_relative_subpath(new_rel)
+    if old_sub is None or new_sub is None or not text:
+        return text, 0
+    old_norm = old_sub.as_posix()
+    new_encoded = quote(new_sub.as_posix(), safe="/")
+    parts: list[str] = []
+    cursor = 0
+    count = 0
+    for match in _CODE_OR_LINK_RE.finditer(text):
+        group_idx = 3 if match.group(3) is not None else (4 if match.group(4) is not None else 0)
+        if not group_idx:
+            continue
+        raw_target = match.group(group_idx)
+        q_pos = raw_target.find("?")
+        h_pos = raw_target.find("#")
+        split_candidates = [pos for pos in (q_pos, h_pos) if pos != -1]
+        split_at = min(split_candidates) if split_candidates else len(raw_target)
+        base_target = raw_target[:split_at]
+        suffix = raw_target[split_at:]
+        if not base_target.startswith("../attachments/"):
+            continue
+        rel = unquote(base_target[len("../attachments/"):])
+        rel_sub = validate_relative_subpath(rel)
+        if rel_sub is None or rel_sub.as_posix() != old_norm:
+            continue
+        start, end = match.span(group_idx)
+        parts.append(text[cursor:start])
+        parts.append(f"../attachments/{new_encoded}{suffix}")
+        cursor = end
+        count += 1
+    if not count:
+        return text, 0
+    parts.append(text[cursor:])
+    return "".join(parts), count

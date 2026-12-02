@@ -402,5 +402,137 @@ class AttachmentWebServerTests(unittest.TestCase):
             self.assertEqual(bad_ctx.exception.code, 404)
 
 
+class TestAttachmentMove(unittest.TestCase):
+    def _init_workspace(self, root: Path) -> tuple[Workspace, dict[str, str]]:
+        ws = make_data_workspace(root)
+        env = {"MT_WORKSPACE": str(root), "PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin"}
+        return ws, env
+
+    def test_move_rewrites_card_prose_comments_and_drafts_preserving_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ws"
+            ws, env = self._init_workspace(root)
+            stored = operations.op_store_attachment(ws, PNG_1X1, filename="diagram.png", sync=False)
+            old_name = stored.receipt["filename"]
+
+            created = operations.op_create(
+                ws,
+                "task",
+                (
+                    f"See ![diagram](../attachments/{old_name}#top) and "
+                    f"[file](<../attachments/{old_name}>).\n\n"
+                    f"Inline `![](../attachments/{old_name})` stays.\n\n"
+                    f"```\n[code](../attachments/{old_name})\n```"
+                ),
+                title="Inspect diagram",
+                next_action=f"Check [next](../attachments/{old_name})",
+                instructions=f"Read [inst](../attachments/{old_name})",
+                sync=False,
+            )
+            operations.op_comment(
+                ws,
+                f"@{created.card.short_ref}",
+                [f"Comment link [c](../attachments/{old_name})"],
+                by="alice",
+                sync=False,
+            )
+
+            import drafts as draft_store
+            draft = draft_store.save(
+                root,
+                draft_id=None,
+                fields={"kind": "note", "mode": "new", "title": "Draft note", "capture_id": "11111111-1111-1111-1111-111111111111"},
+                body=f"Draft ref ![d](../attachments/{old_name})",
+                now=store.now_stamp(),
+            )
+
+            dry = run_cli(
+                ROOT, "attach", "--move", old_name, "arch/new diagram.png", "--dry-run", "--json", env=env
+            )
+            self.assertEqual(dry.returncode, 0, dry.stderr)
+            dry_payload = json.loads(dry.stdout)
+            self.assertTrue(dry_payload["dry_run"])
+            self.assertFalse(dry_payload["saved"])
+            self.assertEqual(dry_payload["links_updated"], 6)
+            self.assertTrue((root / "attachments" / old_name).is_file())
+            self.assertFalse((root / "attachments" / "arch" / "new diagram.png").exists())
+
+            moved = run_cli(
+                ROOT, "attach", "--move", f"attachments/{old_name}", "arch/new diagram.png", "--json", env=env
+            )
+            self.assertEqual(moved.returncode, 0, moved.stderr)
+            payload = json.loads(moved.stdout)
+            self.assertTrue(payload["saved"])
+            self.assertTrue(payload["moved"])
+            self.assertEqual(payload["from"], f"attachments/{old_name}")
+            self.assertEqual(payload["to"], "attachments/arch/new diagram.png")
+            self.assertEqual(payload["links_updated"], 6)
+            self.assertFalse((root / "attachments" / old_name).exists())
+            self.assertEqual((root / "attachments" / "arch" / "new diagram.png").read_bytes(), PNG_1X1)
+
+            card = next(c for c in store.discover(ws=ws) if c.short_ref == created.card.short_ref)
+            self.assertIn("![diagram](../attachments/arch/new%20diagram.png#top)", card.body)
+            self.assertIn("[file](<../attachments/arch/new%20diagram.png>)", card.body)
+            self.assertIn(f"Inline `![](../attachments/{old_name})` stays.", card.body)
+            self.assertIn(f"```\n[code](../attachments/{old_name})\n```", card.body)
+            self.assertEqual(card.frontmatter["next_action"], "Check [next](../attachments/arch/new%20diagram.png)")
+            self.assertEqual(card.frontmatter["processing_instructions"], "Read [inst](../attachments/arch/new%20diagram.png)")
+            self.assertEqual(card.frontmatter["comments"][0]["text"], "Comment link [c](../attachments/arch/new%20diagram.png)")
+
+            updated_draft = draft_store.read(root, str(draft["id"]))
+            self.assertEqual(updated_draft["body"], "Draft ref ![d](../attachments/arch/new%20diagram.png)")
+
+            val = run_cli(ROOT, "validate", env=env)
+            self.assertEqual(val.returncode, 0, val.stdout + val.stderr)
+            self.assertNotIn("broken attachment link", val.stdout + val.stderr)
+
+    def test_move_respects_claims_and_collisions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ws"
+            ws, env = self._init_workspace(root)
+            stored = operations.op_store_attachment(ws, b"payload", filename="spec.txt", sync=False)
+            old_name = stored.receipt["filename"]
+
+            created = operations.op_create(
+                ws,
+                "task",
+                f"[spec](../attachments/{old_name})",
+                title="Claimed ref",
+                sync=False,
+            )
+            operations.op_move(ws, f"@{created.card.short_ref}", "doing", by="bob", sync=False)
+
+            blocked = run_cli(
+                ROOT, "attach", "--move", old_name, "renamed.txt", "--by", "alice", env=env
+            )
+            self.assertNotEqual(blocked.returncode, 0)
+            self.assertIn("claimed by someone else", blocked.stderr)
+            self.assertTrue((root / "attachments" / old_name).is_file())
+            self.assertFalse((root / "attachments" / "renamed.txt").exists())
+
+            (root / "attachments" / "existing.txt").write_bytes(b"other")
+            collision = run_cli(
+                ROOT, "attach", "--move", old_name, "existing.txt", "--by", "bob", env=env
+            )
+            self.assertNotEqual(collision.returncode, 0)
+            self.assertIn("already exists", collision.stderr)
+
+            forced = run_cli(
+                ROOT, "attach", "--move", old_name, "existing.txt", "--force", "--by", "bob", env=env
+            )
+            self.assertEqual(forced.returncode, 0, forced.stderr)
+            self.assertFalse((root / "attachments" / old_name).exists())
+            self.assertEqual((root / "attachments" / "existing.txt").read_bytes(), b"payload")
+
+    def test_move_cli_rejects_invalid_flag_combinations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "ws"
+            _ws, env = self._init_workspace(root)
+            res_both = run_cli(ROOT, "attach", "somefile.txt", "--move", "a", "b", env=env)
+            self.assertEqual(res_both.returncode, 2)
+            res_empty = run_cli(ROOT, "attach", env=env)
+            self.assertEqual(res_empty.returncode, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

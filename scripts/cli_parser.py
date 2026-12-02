@@ -692,10 +692,17 @@ def _register_mutation_parsers(sub: argparse._SubParsersAction) -> None:
     comment.add_argument("--json", dest="as_json", action="store_true", help="return the updated card receipt as JSON")
     comment.set_defaults(func=command_comment)
 
-    attach = sub.add_parser("attach", help="copy a file into attachments/ and print its Markdown link")
-    attach.add_argument("source", metavar="FILE", help="path to the local file to copy into attachments/")
+    attach = sub.add_parser("attach", help="copy a file into attachments/ and print its Markdown link, or move an existing one")
+    attach.add_argument("source", nargs="?", metavar="FILE", help="path to the local file to copy into attachments/")
+    attach.add_argument("--move", nargs=2, metavar=("OLD", "NEW"),
+                        help="move or rename an existing attachment under attachments/ and rewrite existing card/draft links")
     attach.add_argument("--card", nargs="+", help="append the Markdown link to one matched task or note")
     attach.add_argument("--label", help="override the Markdown alt text or link label")
+    attach.add_argument("--dry-run", action="store_true",
+                        help="with --move, preview the file move and link updates without writing")
+    attach.add_argument("--force", action="store_true", help="with --move, overwrite an existing file at NEW")
+    attach.add_argument("--by", metavar="USERNAME",
+                        help="with --move, username for claim checks; defaults to MT_USERNAME, default_username, or the system username")
     add_match_mode_arguments(attach)
     attach.add_argument("--json", dest="as_json", action="store_true", help="return the attachment receipt as JSON")
     attach.set_defaults(func=command_attach)

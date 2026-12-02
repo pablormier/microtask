@@ -351,12 +351,13 @@ def record_attachment_event(
     path: str,
     size_bytes: int,
     filename: str,
+    action: str = "upload",
 ) -> str:
-    """Record attachment upload metadata without storing binary blobs in SQLite."""
+    """Record attachment upload or move metadata without storing binary blobs in SQLite."""
     if not is_enabled(ws):
         return ""
     note = f"{filename} ({size_bytes} bytes)" if filename else f"{size_bytes} bytes"
-    rows = [(path, "", filename, "create", None, None, None, None)]
+    rows = [(path, "", filename, action, None, None, None, None)]
     try:
         conn = _open_db(ws)
         try:
@@ -365,7 +366,7 @@ def record_attachment_event(
                 _insert_event_and_revisions(
                     conn,
                     actor=actor,
-                    action="upload",
+                    action=action,
                     source=source,
                     note=note,
                     rows=rows,

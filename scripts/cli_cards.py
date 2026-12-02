@@ -41,6 +41,7 @@ from operations import (
     op_edit,
     op_focus,
     op_move,
+    op_move_attachment,
     op_order,
     op_store_attachment,
     op_topic_rename,
@@ -436,7 +437,51 @@ def command_comment(args: argparse.Namespace, ws: Workspace | None = None) -> in
     )
 
 
+def _command_attach_move(args: argparse.Namespace, ws: Workspace | None = None) -> int:
+    if args.source or args.card or args.label:
+        print("error: --move cannot be combined with FILE, --card, or --label", file=sys.stderr)
+        return 2
+    old_path, new_path = args.move
+    try:
+        result = op_move_attachment(
+            ws,
+            old_path,
+            new_path,
+            force=args.force,
+            dry_run=args.dry_run,
+            by=getattr(args, "by", None),
+            quiet_sync=args.as_json,
+        )
+    except store.TaskError as error:
+        return _cli_print_error(error)
+    payload = dict(result.receipt)
+    if result.sync_error:
+        payload["sync_error"] = result.sync_error
+    if result.history_warning:
+        payload["history_warning"] = result.history_warning
+    if args.as_json:
+        emit_json(payload)
+        return 0
+    if result.history_warning:
+        print(f"warning: {result.history_warning}", file=sys.stderr)
+    if result.message:
+        print(result.message)
+    for record in payload.get("cards", []):
+        print(f"  {record['ref']}  ({record['links']} link(s))  {record['title']}")
+    for record in payload.get("drafts", []):
+        print(f"  draft:{record['id']}  ({record['links']} link(s))  {record['title']}")
+    return result.sync_exit_code
+
+
 def command_attach(args: argparse.Namespace, ws: Workspace | None = None) -> int:
+    if getattr(args, "move", None):
+        return _command_attach_move(args, ws=ws)
+    if args.dry_run or args.force or getattr(args, "by", None):
+        print("error: --dry-run, --force, and --by require --move", file=sys.stderr)
+        return 2
+    if not args.source:
+        print("error: pass FILE to attach or --move OLD NEW", file=sys.stderr)
+        return 2
     source = Path(args.source)
     if not source.is_file():
         print(f"error: attachment file not found: {args.source}", file=sys.stderr)
