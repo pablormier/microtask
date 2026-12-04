@@ -1,6 +1,8 @@
 ---
 name: mt-triage
 description: Clarify and organize existing microtask inbox tasks and notes needing review, individually or in a bounded batch, without executing the captured work.
+metadata:
+  version: "1.0.0"
 ---
 
 # Triage captures

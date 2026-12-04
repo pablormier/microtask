@@ -1,6 +1,8 @@
 ---
 name: mt-plan
 description: Plan the week ahead in microtask, highlighting deadlines, started work, and follow-ups in plain language, then hand off to focus for the first task. Use for Monday morning planning or "what should I do this week" questions.
+metadata:
+  version: "1.0.0"
 ---
 
 # Plan the week ahead

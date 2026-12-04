@@ -1,6 +1,8 @@
 ---
 name: mt-paper-review
-description: Read a research paper, build a concise paper map, and discuss its methods, evidence, assumptions, and limitations through journal-club Q&A. Save the review as a microtask Note when working in a microtask workspace.
+description: Read a research paper, build a concise paper map, and discuss its methods, evidence, assumptions, and limitations through journal-club Q&A. Save the review as a microtask Note when asked.
+metadata:
+  version: "1.0.0"
 ---
 
 # Paper review and journal club
@@ -15,10 +17,10 @@ examples, then go deeper and more formal on the parts that actually carry the
 paper's claims, assumptions, math, or code. Keep those core elements clearly
 separated from secondary engineering or scalability details.
 
-Treat the review structure as a coverage guide, not a mandatory output template.
-Keep the initial review concise. Spend disproportionate attention on the
-mechanisms, assumptions, and results that carry the paper's central claims, and
-expand selectively through Q&A.
+Keep the initial review concise and adapt its headings to the paper. Preserve
+the teaching order in both chat and the Note. Open with a standalone
+plain-language pitch before the paper map. Explain a concrete example before
+introducing formal details. Expand selectively through Q&A.
 
 ## Source and context
 
@@ -35,17 +37,17 @@ Before drafting the initial review, gather brief context when available:
 
 - **Literature:** Run a few targeted searches (not an exhaustive survey) for
   closely related prior or concurrent work, omitted standard baselines, or
-  notable critiques or replications. If search is unavailable, note that novelty
-  is assessed from the paper alone.
+  notable critiques or replications. Include verified related work that changes
+  how the reader understands the contribution or evaluation. If search is
+  unavailable, note that novelty is assessed from the paper alone.
 - **Workspace:** In a microtask workspace, briefly check existing cards (e.g.,
   `./mt search` or `./mt list --tag paper-review`) for related past reviews or
-  active projects. Dont abuse adding references about current projects in your
-  review, mostly keep in a final section how it connects with current projects
-  and if interesting and for what. Dont force links when they are not very clear.
+  active projects. Put clear connections to current projects near the end and
+  explain why each is relevant.
 
 ## Initial paper map
 
-Start each new paper with:
+For a full review of a new paper, cover:
 
 - **Elevator pitch & key lesson:** One jargon-free paragraph, as if telling a
   peer in 20 seconds why the paper is worth knowing. State what is
@@ -63,13 +65,10 @@ Start each new paper with:
   validation), baselines, and evaluation strategy or metrics. Keep cells
   uncluttered.
 - **How it actually works (especially for methods papers):**
-  - *Intuition first:* Translate loaded technical labels (such as "agents,"
-    "reasoning," or "world models") into concrete operations. Walk through one
-    illustrative iteration—what goes in, what executes, what comes out, and what
-    is learned, frozen, or hardcoded—using a familiar analogy or minimal
-    conceptual pseudocode when it makes the mechanism click. When a methods paper,
-    it helps to define the core of the paper with some pseudocode or simple python
-    code showing the steps of the method.
+  - *Intuition first:* For a methods paper, walk through one concrete input,
+    what the method does to it, and the output or decision it produces. Show what
+    is learned, frozen, or hardcoded when it matters. Use an analogy or short
+    pseudocode when it makes the example easier to follow.
   - *Technical core:* Once the intuition is clear, be more precise and formal where
     it matters. Include the equations, loss or reward definitions, data flow,
     and assumptions needed to check mathematical validity, expose incoherences,
@@ -99,22 +98,19 @@ Start each new paper with:
     problem. Do not treat a theoretical shortcut as proof that the model
     exploited it; mark it as a hypothesis and note any undocumented detail that
     determines its severity.
-  - *Minimal falsification test:* Construct the strongest plausible alternative
-    explanation for the reported results. Prefer the simplest experiment,
-    control, counterexample, or analysis that distinguishes competing
-    explanations—rather than merely demonstrating that the method can fail—and
-    specify the necessary controls and expected outcomes. For methods papers,
-    prefer zero-retraining checks (such as input shuffling or corruption,
-    removing conditioning, or evaluation-time controls) before proposing
-    controls that require retraining (such as freezing an evaluator or
-    randomizing training labels).
-  - *Simple strong baseline (methods papers):* Propose one simple, strong
-    alternative (such as a classical method, linear or heuristic model, lookup
-    table, or stripped-down ablation) that could rival or replace the method,
-    and note whether the paper tested an equivalent.
-  - Label these as your assessment. Distinguish an evaluation not found in
-    available material from one proven absent after checking the paper and
-    available supplementary material.
+  - *Simple strong baseline (methods papers):* Ask what the proposed method adds
+    over a simpler alternative. Start with the cheapest credible comparator, such
+    as an existing score, a heuristic, or a stripped-down ablation, before
+    proposing a trained replacement. Specify a comparison on the same evaluation
+    split and metric, and say whether the paper tested an equivalent.
+  - *Minimal falsification test:* Name the specific claim or assumption at risk
+    and the strongest plausible alternative explanation. Choose the cheapest
+    check that could distinguish them. Start with existing data, labels, or
+    outputs and evaluation-time controls before proposing new annotations, data
+    collection, or retraining. State what changes, what stays fixed, and which
+    result would weaken the claim.
+  - Label proposals as your assessment. Check the paper and available
+    supplement for equivalent evaluations and state what you found there.
 
 Mark unclear or missing details as not reported rather than guessing.
 
@@ -145,20 +141,27 @@ provide formal detail as needed: required and optional inputs, formats,
 dimensions, preprocessing, constraints, main processing steps, parameters and
 defaults, outputs and interpretation, failure modes, and minimum steps to run.
 
+When the user asks for a full review, give the concise conversational review
+first. Invite discussion with one question about the paper's mechanism,
+evidence, or assumptions. For a request that already specifies a focus, follow
+that focus and answer any direct question.
+
 ## Save as a microtask Note
 
 Follow the [microtask skill](../microtask/SKILL.md) for all card operations.
 
-In a microtask workspace, prepare the initial review as a Note unless the user
-asks for discussion only. Keep the conversational overview concise; the Note can
-hold supporting details and verified source references needed to revisit the
-paper (do not fabricate bibliographic details). Outside a microtask workspace,
-reply in conversation and save only where the user asks.
+In a microtask workspace, prepare a Note when the user asks to save the review.
+If they ask for both review and saving, give the short review before the Note
+proposal. If they ask only to save, go straight to the capture workflow. Follow
+the microtask skill's proposal and approval rules, including its immediate
+creation exception. Outside a microtask workspace, save only to a destination
+the user requests.
 
-Adapt [note-outline.md](assets/note-outline.md), omitting empty or irrelevant
-subsections. After user agreement, save with `./mt note --title "Paper review:
-TITLE" --tag paper-review --file -` (plus any agreed `--tag`, `--topic`, or
-`--project`).
+For the saved Note, use [note-outline.md](assets/note-outline.md). Adapt the
+headings, omit irrelevant subsections, and include supporting details and
+verified source references needed to revisit the paper. Save with
+`./mt note --title "Paper review: TITLE" --tag paper-review --file -` (plus any
+agreed `--tag`, `--topic`, or `--project`).
 
 For follow-up Q&A, answer directly; append substantive discussion with
 `./mt edit REF --body --append --file -` only when asked to retain it. Do not

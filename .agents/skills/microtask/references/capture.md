@@ -10,6 +10,13 @@
    urgency alone is not a deadline. Mention any inference that matters and ask
    about real ambiguity.
 
+   End each new card's body with one italic line, such as
+   `*Created with mt-paper-review v1.0.0.*`. Use the `name` and
+   `metadata.version` from the skill file that produced the card's content. Use
+   `microtask` for routine captures. If the skill file has no version, omit
+   the line. Include the footer in any proposal and in the saved body, even
+   for immediate creation.
+
 3. **Show the complete proposal.** Title, kind, status, every property
    (including defaults and unset fields), and the full Markdown body. A summary
    or a link to a draft file is not enough. Leave out generated IDs and

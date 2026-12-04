@@ -16,6 +16,7 @@ import tempfile
 import textwrap
 import time
 
+from card_format import parse_frontmatter, parse_yaml
 import card_query
 from cli_helpers import (
     REPO_ALIAS_RE,
@@ -35,6 +36,7 @@ from store import (
     workspace_env,
 )
 import validation
+from vendor import yaml
 from workspace import (
     WORKSPACE_DIRECTORY,
     Workspace,
@@ -50,7 +52,6 @@ from workspace import (
 )
 
 SKILL_TARGETS = (".agents/skills", ".claude/skills")
-SKILL_MARKER = "installed-by: microtask"
 SKILL_WORKSPACE_BLOCK = re.compile(r"<!-- mt:workspace -->\n.*?<!-- /mt:workspace -->", re.DOTALL)
 SKILL_COMMAND = re.compile(r"(?<![\w/.-])(?:\./)?mt(?= [A-Za-z-])")
 APPLICATION_FILES = ("mt", "install.sh", "README.md", "LICENSE", "AGENTS.md",
@@ -81,19 +82,35 @@ def skill_sources(ws: Workspace | None = None) -> list[Path]:
     return sorted(path for path in root.iterdir() if (path / "SKILL.md").is_file()) if root.is_dir() else []
 
 
+def parse_skill(text: str) -> tuple[dict[str, object], str]:
+    frontmatter, body = parse_frontmatter(text)
+    if frontmatter is None:
+        raise ValueError("SKILL.md needs YAML frontmatter between --- lines")
+    return parse_yaml(frontmatter), body
+
+
 def installed_by_microtask(folder: Path) -> bool:
     if folder.is_symlink():
         return False
     try:
-        text = (folder / "SKILL.md").read_text(encoding="utf-8")
-    except (OSError, UnicodeError):
+        fields, _ = parse_skill((folder / "SKILL.md").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return False
-    match = re.match(r"---\n(.*?)\n---\n", text, re.DOTALL)
-    return bool(match and re.search(rf"^\s+{re.escape(SKILL_MARKER)}\s*$", match.group(1), re.MULTILINE))
+    metadata = fields.get("metadata")
+    return isinstance(metadata, dict) and metadata.get("installed-by") == "microtask"
 
 
 def render_skill_file(text: str, invocation: str, alias: str | None, *, scoped: bool, skill_md: bool) -> str:
     """Point a skill's commands at this workspace and mark the copy as installed by microtask."""
+    header = ""
+    if skill_md:
+        fields, text = parse_skill(text)
+        metadata = fields.setdefault("metadata", {})
+        if not isinstance(metadata, dict):
+            raise ValueError("SKILL.md metadata must be a mapping")
+        metadata["installed-by"] = "microtask"
+        header = f"---\n{yaml.safe_dump(fields, allow_unicode=True, sort_keys=False)}---\n"
+
     text = SKILL_COMMAND.sub(lambda _: invocation, text)
     check = ("Check the `Workspace:` and `Scope:` lines when printed; stop and ask if either is wrong."
              if scoped else "Check the `Workspace:` line when printed; stop and ask if it is wrong.")
@@ -102,15 +119,7 @@ def render_skill_file(text: str, invocation: str, alias: str | None, *, scoped: 
                "If `mt` is not found, ask the user to install microtask.")
     block = f"Run microtask commands as `{invocation} COMMAND`. {check} {missing}"
     text = SKILL_WORKSPACE_BLOCK.sub(lambda _: block, text)
-    if skill_md:
-        match = re.match(r"---\n(.*?\n)?---\n", text, re.DOTALL)
-        if match is None:
-            raise ValueError("SKILL.md needs YAML frontmatter between --- lines")
-        if re.search(r"^metadata:", match.group(1) or "", re.MULTILINE):
-            raise ValueError("SKILL.md already has metadata, where microtask marks its installed copies")
-        at = match.end() - 4
-        text = text[:at] + f"metadata:\n  {SKILL_MARKER}\n" + text[at:]
-    return text
+    return header + text
 
 
 def skills_invocation(project: str | None, topic: str | None, ws: Workspace | None = None) -> tuple[str, str | None, bool]:

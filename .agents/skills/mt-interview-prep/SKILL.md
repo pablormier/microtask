@@ -1,6 +1,8 @@
 ---
 name: mt-interview-prep
 description: Prepare a fair, practical interview for academic and research hiring (interns, PhD students, postdocs, research staff) or similar roles, from a quick agenda to a full kit with scoring. Use when a microtask card is about interviewing someone, or when the user asks for interview questions, structure, or evaluation criteria.
+metadata:
+  version: "1.0.0"
 ---
 
 # Interview prep

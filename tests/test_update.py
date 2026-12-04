@@ -194,14 +194,17 @@ class UpdateTests(unittest.TestCase):
         subprocess.run([str(self.app / "mt"), "skills", "install", "--workspace"], check=True,
                        capture_output=True, env=env, stdin=subprocess.DEVNULL)
         skill = self.workspace / ".agents" / "skills" / "microtask" / "SKILL.md"
-        skill.write_text(skill.read_text() + "stale\n")
+        expected = skill.read_text()
+        skill.write_text(
+            "---\nname: microtask\ndescription: Older skill.\nmetadata:\n  installed-by: microtask\n---\nstale\n"
+        )
         cards = snapshot(self.workspace / "cards")
 
         result = self.update(env=env)
 
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Refreshed the workspace's agent skills.", result.stdout)
-        self.assertNotIn("stale", skill.read_text())
+        self.assertEqual(skill.read_text(), expected)
         self.assertEqual(snapshot(self.workspace / "cards"), cards)
 
     def test_problems_in_the_workspace_are_reported_but_do_not_undo_the_update(self) -> None:

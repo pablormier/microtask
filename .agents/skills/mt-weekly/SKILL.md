@@ -1,6 +1,8 @@
 ---
 name: mt-weekly
 description: Summarize what was done in microtask over the past week (or another period) as a short report with the most important points, and optionally save it as a weekly note. Use for weekly summaries, standup or status updates, and "what did I do this week" questions.
+metadata:
+  version: "1.0.0"
 ---
 
 # Summarize the week

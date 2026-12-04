@@ -14,11 +14,14 @@
 
 ## How it actually works
 
-[Intuitive walkthrough of one concrete iteration, then essential formal/math details; park secondary engineering/scalability technicalities]
+[Walk one concrete input through the method to its output or decision. Follow with the essential formal details. Keep secondary engineering details separate.]
 
 ## Critical assessment and falsification tests
 
-[Weakest assumption, incoherences/math flaws or reward shortcuts, cheapest decisive falsification test, and strong alternative baseline]
+[State what the evidence supports and identify the weakest assumption or plausible shortcut.]
+
+- **Baseline (methods papers)** [Cheapest credible comparator, common evaluation metric, and whether the paper tested an equivalent.]
+- **Falsification test** [Target claim, competing explanation, cheapest way to distinguish them, what stays fixed, and the result that would weaken the claim.]
 
 ## Code audit
 

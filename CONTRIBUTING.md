@@ -109,7 +109,9 @@ resolve any contradictions. Keep it short: include only what the workflow
 needs, and leave command details to `--help` and `mt settings`. Do not add rules
 for behavior the CLI already enforces.
 
-Skills live in `.agents/skills/`. `CLAUDE.md` and `GEMINI.md` only import
+Skills live in `.agents/skills/`. Set `metadata.version` in each `SKILL.md`.
+Start new skills at `"1.0.0"` and bump the version when the instructions or
+bundled resources change. `CLAUDE.md` and `GEMINI.md` only import
 `AGENTS.md` for agents that don't read it by default; keep them as one-line
 imports. Do not add symlinks: the installer and `mt update` accept regular files only.
 

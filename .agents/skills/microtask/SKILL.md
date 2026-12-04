@@ -1,6 +1,8 @@
 ---
 name: microtask
 description: Operate microtask's deterministic CLI to capture, find, edit, organize, time, claim, and synchronize tasks and notes in a selected workspace. Use for task and note operations, not application development.
+metadata:
+  version: "1.0.1"
 ---
 
 # Operate microtask
@@ -76,8 +78,8 @@ mt attach PATH [--card REF] [--json]                  # copy a file into attachm
 Each `--old` passage must match exactly once, so the hash is optional there.
 Full replacement needs the hash; if it no longer matches, the card changed:
 read it again and rethink the edit rather than retrying with the new hash.
-Keep the user's original text and history; when rewriting, preserve replaced
-substance in the body.
+Keep the user's original text and history. When rewriting, preserve replaced
+substance in the body and keep any existing `Created with` footer.
 
 For the same change across many cards, use `mt bulk-edit` to write a plan file,
 review it, then apply that exact file.

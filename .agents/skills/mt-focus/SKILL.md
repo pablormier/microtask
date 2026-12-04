@@ -1,6 +1,8 @@
 ---
 name: mt-focus
 description: Help choose what to work on next in microtask, explain the task in plain language, and give a small starting step. Use for focus, refocus, or choosing work that fits the user's time and energy.
+metadata:
+  version: "1.0.0"
 ---
 
 # Choose what to do next

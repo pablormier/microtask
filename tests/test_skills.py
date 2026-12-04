@@ -5,12 +5,17 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 
 SOURCE_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SOURCE_ROOT / "scripts"))
+from vendor import yaml
+
+
 IGNORED = shutil.ignore_patterns(".git", ".mt", ".DS_Store", "cards", "drafts")
 TARGETS = (".agents/skills", ".claude/skills")
 
@@ -61,8 +66,12 @@ class SkillsTests(unittest.TestCase):
             self.assertEqual(installed, self.names, target)
             for name in self.names:
                 skill = (self.project / target / name / "SKILL.md").read_text(encoding="utf-8")
-                frontmatter = skill.split("---\n")[1]
-                self.assertIn("installed-by: microtask", frontmatter, name)
+                source = (self.app / ".agents" / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+                metadata = yaml.safe_load(source.split("---\n", 2)[1]).get("metadata", {})
+                if name != "extra":
+                    self.assertRegex(metadata.get("version", ""), r"^\d+\.\d+\.\d+$", name)
+                frontmatter = yaml.safe_load(skill.split("---\n", 2)[1])
+                self.assertEqual(frontmatter["metadata"], {**metadata, "installed-by": "microtask"}, name)
                 for link in re.findall(r"\]\(([^)]+\.md)\)", skill):
                     if "://" not in link:
                         self.assertTrue((self.project / target / name / link).is_file(),
@@ -99,6 +108,17 @@ class SkillsTests(unittest.TestCase):
         self.assert_installed("mt")
         self.assertIn("--project", result.stderr)
 
+    def test_refresh_preserves_skill_version_and_other_metadata(self) -> None:
+        self.mt("skills", "install", "--project", "my app")
+        extra = self.app / ".agents" / "skills" / "extra" / "SKILL.md"
+        extra.write_text(
+            '---\nname: extra\ndescription: Extra skill.\n'
+            'metadata: {version: "2.0", author: Research team}\n---\n\nRun `./mt list`.\n',
+            encoding="utf-8",
+        )
+        self.mt("skills", "install", "--project", "my app")
+        self.assert_installed("MT_PROJECT='my app' mt")
+
     def test_install_for_a_data_workspace_uses_its_alias_or_path(self) -> None:
         data = self.home / "tasks"
         self.mt("init", str(data), "--data")
@@ -114,10 +134,13 @@ class SkillsTests(unittest.TestCase):
     def test_existing_skill_with_the_same_name_stops_the_install(self) -> None:
         clash = self.project / ".agents" / "skills" / "microtask"
         clash.mkdir(parents=True)
-        (clash / "SKILL.md").write_text("---\nname: microtask\ndescription: Not ours.\n---\n", encoding="utf-8")
+        custom = "---\nname: microtask\ndescription: |\n  installed-by: microtask\nmetadata:\n  version: '2.0.0'\n---\n"
+        skill = clash / "SKILL.md"
+        skill.write_text(custom, encoding="utf-8")
         result = self.mt("skills", "install", ok=False)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(str(clash), result.stderr)
+        self.assertEqual(skill.read_text(encoding="utf-8"), custom)
         self.assertEqual(sorted(path.name for path in (self.project / ".agents" / "skills").iterdir()), ["microtask"])
         self.assertFalse((self.project / ".claude" / "skills" / "extra").exists())
 
@@ -150,7 +173,7 @@ class SkillsTests(unittest.TestCase):
 
     def test_a_skill_the_marker_cannot_go_into_stops_the_install(self) -> None:
         extra = self.app / ".agents" / "skills" / "extra" / "SKILL.md"
-        for text in ("No frontmatter here.\n", "---\nname: extra\nmetadata:\n  owner: me\n---\n"):
+        for text in ("No frontmatter here.\n", "---\nname: extra\nmetadata: invalid\n---\n"):
             with self.subTest(text=text):
                 extra.write_text(text, encoding="utf-8")
                 result = self.mt("skills", "install", ok=False)
