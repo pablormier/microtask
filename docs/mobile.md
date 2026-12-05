@@ -55,14 +55,30 @@ project instructions or a dedicated capture chat. Send a link, document, or
 task request and review the draft. Use a write-capable GitHub tool to publish
 from the chat, or submit the draft yourself in GitHub.
 
-On your computer, use an authenticated [GitHub CLI](https://cli.github.com/)
-and run these commands from microtask with your usual workspace selected.
-Use the same repository you configured in the prompt.
+To import automatically before a workspace-wide triage scan, add this
+top-level setting to your workspace's `settings.yaml`. Use
+`settings.local.yaml` to opt in on one machine only, or set the value to
+`null` there to disable a shared setting on that machine.
+
+```yaml
+github_capture_repo: OWNER/REPO
+```
+
+Use the same repository as in the prompt. Check the effective setting with
+`./mt settings --json`. Importing requires an authenticated
+[GitHub CLI](https://cli.github.com/). The triage skill imports before
+scanning the inbox when this setting is present. It reports import failures
+and continues with the local inbox.
+
+To import manually, run these commands with your usual workspace selected.
 
 ```sh
 ./mt import-github --repo OWNER/REPO
 ./mt list --needs-review
 ```
+
+For manual imports, `--repo` overrides the configured repository. Without
+either, the importer uses the workspace's GitHub `origin`.
 
 The importer saves the issues as notes for review and closes the captured
 issues. Keep reference material as a note and convert actionable drafts to

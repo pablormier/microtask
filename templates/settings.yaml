@@ -48,6 +48,8 @@ default_status: inbox
 default_priority: none
 default_type: task
 
+# github_capture_repo: OWNER/REPO  # opt into importing GitHub captures before triage
+
 rules:
   auto_sync: false
   allow_public_origin: false # mt sync refuses a public GitHub origin (checked when gh is installed)

@@ -240,8 +240,11 @@ def _register_admin_parsers(sub: argparse._SubParsersAction) -> None:
     demo.set_defaults(func=command_demo)
 
     imported = sub.add_parser("import-github", help="capture open labeled GitHub issues for later review")
-    imported.add_argument("--repo", metavar="OWNER/REPO")
-    imported.add_argument("--json", dest="as_json", action="store_true", help=argparse.SUPPRESS)
+    imported.add_argument(
+        "--repo", metavar="OWNER/REPO",
+        help="override github_capture_repo or the workspace's GitHub origin",
+    )
+    imported.add_argument("--json", dest="as_json", action="store_true", help="print a machine-readable capture receipt")
     imported.set_defaults(func=command_import_github)
 
 

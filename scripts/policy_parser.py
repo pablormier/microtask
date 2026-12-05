@@ -137,6 +137,13 @@ def load_policy(root: Path) -> dict:
         or any(char in username for char in "\r\n\x00")
     ):
         raise ValueError("settings default_username must be a non-empty, single-line name or null")
+    capture_repo = policy.get("github_capture_repo")
+    if capture_repo is None or capture_repo == "":
+        policy.pop("github_capture_repo", None)
+    elif not isinstance(capture_repo, str) or not re.fullmatch(
+        r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", capture_repo
+    ):
+        raise ValueError("settings github_capture_repo must be OWNER/REPO or null")
     rules = policy.get("rules")
     if rules is None:
         rules = {}

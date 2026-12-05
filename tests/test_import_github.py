@@ -116,6 +116,40 @@ class ImportGithubTests(unittest.TestCase):
         self.assertTrue((self.root / "cards" / f"{receipt['imported_ids'][0]}.md").is_file())
         self.assertEqual(json.loads(self.state_path.read_text())["issues"][0]["state"], "closed")
 
+    def test_configured_capture_repo_is_visible_and_used_without_git(self) -> None:
+        (self.root / "settings.local.yaml").write_text("github_capture_repo: acme/tasks\n", encoding="utf-8")
+        settings = self.run_mt("settings", "--json")
+        self.assertEqual(settings.returncode, 0, settings.stderr)
+        self.assertEqual(json.loads(settings.stdout)["github_capture_repo"], "acme/tasks")
+
+        result = self.run_mt("import-github", "--json", env=self.hide_git())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["repo"], "acme/tasks")
+        self.assertEqual(json.loads(self.state_path.read_text())["issues"][0]["state"], "closed")
+
+    def test_explicit_repo_overrides_configured_capture_repo(self) -> None:
+        (self.root / "settings.local.yaml").write_text("github_capture_repo: acme/other\n", encoding="utf-8")
+
+        result = self.run_mt("import-github", "--repo", "acme/tasks", "--json", env=self.hide_git())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["repo"], "acme/tasks")
+        listed = json.loads(self.log_path.read_text().splitlines()[0])
+        self.assertEqual(listed[listed.index("--repo") + 1], "acme/tasks")
+
+    def test_local_null_disables_shared_capture_repo(self) -> None:
+        settings_path = self.root / "settings.yaml"
+        with settings_path.open("a", encoding="utf-8") as settings:
+            settings.write("\ngithub_capture_repo: acme/tasks\n")
+        shared = self.run_mt("settings", "--json")
+        self.assertEqual(shared.returncode, 0, shared.stderr)
+        self.assertEqual(json.loads(shared.stdout)["github_capture_repo"], "acme/tasks")
+
+        (self.root / "settings.local.yaml").write_text("github_capture_repo: null\n", encoding="utf-8")
+
+        settings = self.run_mt("settings", "--json")
+        self.assertEqual(settings.returncode, 0, settings.stderr)
+        self.assertNotIn("github_capture_repo", json.loads(settings.stdout))
+
     def test_inferred_repo_without_git_suggests_explicit_repo(self) -> None:
         result = self.run_mt("import-github", "--json", env=self.hide_git())
 

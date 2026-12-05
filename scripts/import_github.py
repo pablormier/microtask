@@ -43,6 +43,9 @@ def gh_json(*args: str, cwd: Path | None = None) -> object:
 def resolve_repo(explicit: str | None, ws: workspace.Workspace) -> str:
     if explicit:
         return explicit
+    configured = store.policy(ws).get("github_capture_repo")
+    if configured:
+        return configured
     repo_root = ws.root
     status = git_ops.workspace_status(repo_root)
     if status.state != "ready":

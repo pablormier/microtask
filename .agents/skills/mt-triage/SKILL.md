@@ -2,7 +2,7 @@
 name: mt-triage
 description: Scan the microtask inbox and notes needing review, propose a triage plan, and apply approved routine edits before handling cards that need individual review.
 metadata:
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # Triage captures
@@ -12,6 +12,15 @@ permissions. This skill covers the decisions. Triage organizes captures; it
 never does the captured work, claims it, or moves it to `doing`.
 
 ## Scan the queue
+
+Before a workspace-wide scan, read `mt settings --json` in the selected
+workspace. If `github_capture_repo` is set, run
+`mt import-github --repo OWNER/REPO --json` with that value before taking the queue
+snapshot. The setting is the user's opt-in to importing and closing captured
+issues. Use the receipt to report the number imported in the initial plan.
+If the import fails or only partly succeeds, report it and continue with
+the local queue, including any notes saved locally. Only use the configured
+repository for this step.
 
 By default, scan the entire current triage queue with `mt list --triage --compact`.
 This includes inbox tasks and cards marked `needs_review`. Honor named cards
