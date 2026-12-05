@@ -4,11 +4,49 @@
 
 This repository can capture task requests, notes, and polished reference
 material through GitHub Issues. Create an issue only when the user asks to
-capture something.
+capture something. In a chat configured with the [GitHub capture prompt](../docs/prompts/github-capture.md),
+a link, screenshot, or document sent on its own is a capture request. Treat
+other material shared with little or no context as a capture request when
+it appears useful to keep or act on. Answer questions about a source in chat.
 
-Create one issue per requested item and use the `microtask-capture` label from
-the issue form. Keep the issue title concise and put the complete source text
-in its body. Preserve useful headings, tables, code, examples, constraints,
+### Preparing issues from sources
+
+- Read the source and infer the likely intent from its content and the user's
+  message. When several interpretations are possible, propose the most
+  plausible draft and state the assumption alongside it for confirmation.
+  Ask a focused question if the ambiguity prevents a useful draft.
+- If access is partial, state what you could verify. Ask for
+  the document or a relevant excerpt if you cannot read enough to prepare a
+  reliable capture.
+- For reference material, write a standalone note with a specific title, the
+  main takeaway, and the evidence or details needed to use it later. Preserve
+  useful constraints, caveats, and source links. Use absolute URLs. For an
+  attachment without a URL, cite its filename and any relevant pages or sections.
+- For a concrete action the user requests or the source calls for, draft an
+  issue with a verb-led title, the intended outcome, and any known acceptance
+  criteria. If there is also useful reference material, give the action its
+  own issue. Keep tentative ideas in the reference note.
+- For an event invitation, flyer, or announcement, draft a task that reflects
+  the apparent action, such as registering, replying, or deciding whether to
+  attend. Include the event name, date, time and time zone when stated, venue
+  or online location, and any registration link or deadline. Write the event
+  date and any RSVP deadline separately in the body. Flag unclear details for
+  review.
+- For an article or other reading, default to a reference note. Summarize the
+  main point and useful takeaways in plain language and include the original
+  URL. For a screenshot, use the visible content to make the same distinction.
+  An invitation suggests a task and an excerpt worth keeping suggests a note.
+- For a technical or scientific article, use the [paper-review skill](../.agents/skills/mt-paper-review/SKILL.md)
+  when examining the methods, evidence, or limitations would help explain
+  the main claims. Adapt the relevant parts of the [note outline](../.agents/skills/mt-paper-review/assets/note-outline.md)
+  for the issue body. Publish through GitHub here. The skill's workspace
+  lookup and local save commands apply when working directly in microtask.
+
+### Publishing issues
+
+Create one issue per capture and apply the `microtask-capture` label. Put the
+complete capture in the issue body. When the user supplies text to save as
+written, preserve it, including headings, tables, code, examples, constraints,
 links, and acceptance criteria. Do not add classification markers or invent
 deadlines, priorities, projects, topics, owners, statuses, or implementation
 details.
@@ -18,8 +56,10 @@ to apply it. Earlier capture forms used `enhancement`; relabel only those
 existing issues that are intentionally still waiting for capture. The importer
 does not treat ordinary enhancement issues as captures.
 
-Before creating the issue, show the proposed title, body, and label, then ask
-for confirmation. After creating it, return its issue number and URL.
+Always show the proposed titles, bodies, and label together and ask the user
+to approve the drafts. Wait for explicit approval after showing the drafts,
+even when the original request was to create an issue. Create only the issues
+the user approves. Leave them open for import and return their numbers and URLs.
 
 ## Importing and triaging locally
 

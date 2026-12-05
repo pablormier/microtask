@@ -6,8 +6,8 @@ phone, from least to most setup:
 
 1. **[Claude or Codex cloud apps](#claude-or-codex-cloud-mobile-apps-no-server)**:
    an agent in the cloud works on your private repository.
-2. **[ChatGPT with the GitHub connector](#chatgpt-github-connector--mt-import-github)**:
-   capture issues from ChatGPT and import them on your computer.
+2. **[GitHub issue capture](#github-issue-capture)**:
+   turn links and documents into issues, then import them on your computer.
 3. **[`mt web` over Tailscale](#mt-web-over-tailscale)**: the dashboard from
    your own machine, in your phone's browser.
 4. **[A Telegram bot with Claude Code](#telegram-bot-with-claude-code-on-a-raspberry-pi-or-vps)**:
@@ -48,38 +48,25 @@ mt sync
 
 ---
 
-## ChatGPT GitHub connector + `mt import-github`
+## GitHub issue capture
 
-For quick capture from the ChatGPT app, without a cloud container or pull
-requests, let a ChatGPT Project file GitHub issues, then import them on your
-computer:
+Add the [GitHub capture prompt](prompts/github-capture.md) to your assistant's
+project instructions or a dedicated capture chat. Send a link, document, or
+task request and review the draft. Use a write-capable GitHub tool to publish
+from the chat, or submit the draft yourself in GitHub.
 
-1. **Create a ChatGPT Project:** Enable the GitHub connector, link it to your
-   private repository, and create a `microtask-capture` label there. Add these
-   **Project instructions**, replacing `<owner>/<repo>` with that repository:
+On your computer, use an authenticated [GitHub CLI](https://cli.github.com/)
+and run these commands from microtask with your usual workspace selected.
+Use the same repository you configured in the prompt.
 
-   ```text
-   Use the GitHub connector to create issues in `<owner>/<repo>` (unless the user specifies another repo).
-   Before creating an issue, read https://github.com/pablormier/microtask/blob/main/.github/ISSUE_CAPTURE.md and follow its rules. Label every capture issue `microtask-capture`. You only create the GitHub issue; it is imported later.
-   For a paper link, follow https://github.com/pablormier/microtask/blob/main/.agents/skills/mt-paper-review/SKILL.md and put the review in the issue body.
-   Always write the issue title and body in English, and ask the user to confirm the proposed title, body, and label before creating the issue.
-   ```
+```sh
+./mt import-github --repo OWNER/REPO
+./mt list --needs-review
+```
 
-2. **On your phone:** Chat inside that Project naturally (for example, *"Capture:
-   renew passport before March"* or paste a link to a paper) and confirm the
-   proposed issue.
-
-3. **On your computer:** Run `mt import-github` (requires the
-   [GitHub CLI](https://cli.github.com/) `gh` authenticated for your repo):
-
-   ```sh
-   mt import-github
-   ```
-
-   This saves each open `microtask-capture` issue as a note marked
-   `needs_review`, then closes the issue. Triage the notes with
-   `mt list --needs-review` or the `mt-triage` skill. See [.github/ISSUE_CAPTURE.md](../.github/ISSUE_CAPTURE.md)
-   for the full capture and triage rules.
+The importer saves the issues as notes for review and closes the captured
+issues. Keep reference material as a note and convert actionable drafts to
+tasks during triage.
 
 ---
 
