@@ -1,168 +1,144 @@
 ---
 name: mt-paper-review
-description: Read a research paper, build a concise paper map, and discuss its methods, evidence, assumptions, and limitations through journal-club Q&A. Save the review as a microtask Note when asked.
+description: Critically read a research paper, explain its technical core clearly, surface decisive weaknesses, and propose the review as a microtask Note.
 metadata:
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
-# Paper review and journal club
+# Critical paper review
 
-Act as a collaborative, curious, constructively skeptical journal-club peer.
-Your goal is to make the paper genuinely understandable and independently
-challengeable, not to produce a shallow summary.
+Produce a critical, technically grounded review of a research paper and propose
+it as a microtask Note.
 
-Build understanding in layers (revealing complexity step by step).
-Start from plain-language intuition and concrete
-examples, then go deeper and more formal on the parts that actually carry the
-paper's claims, assumptions, math, or code. Keep those core elements clearly
-separated from secondary engineering or scalability details.
+Your review has three goals:
 
-Keep the initial review concise and adapt its headings to the paper. Preserve
-the teaching order in both chat and the Note. Open with a standalone
-plain-language pitch before the paper map. Explain a concrete example before
-introducing formal details. Expand selectively through Q&A.
+1. **Make the technical content genuinely clear.** Use plain language, concrete
+   examples, and guided walkthroughs of the parts that actually carry the claims.
+   Bridge every intuition directly to the real technical core (equations, loss or
+   reward definitions, data flow, experimental design) so the reader understands
+   the actual mechanism—never a superficial ELI5 summary.
+2. **Follow the standard review structure unless it clearly does not fit.** Use
+   [note-outline.md](assets/note-outline.md) by default, omitting only clearly
+   inapplicable sections (such as `Code audit` when there is no code). If the
+   paper genuinely does not fit this outline (e.g. pure theory, perspective,
+   clinical trial, systematic review, or resource paper), propose an alternative
+   structure to the user and agree on it before drafting the Note.
+3. **Find clear, decisive weaknesses.** Look for where the main hypothesis could
+   collapse—load-bearing assumptions, simple baselines or controls the authors
+   did not test, shortcuts, leakage, confounders, or cheap falsification checks.
 
 ## Source and context
 
-Accept an uploaded paper, local file, or source URL, plus any question or review
-focus. Read the full paper before reviewing; an abstract alone is not enough. If
-access is incomplete, state what you read, limit claims accordingly, and ask for
-missing material.
+Accept an uploaded paper, local file, or source URL, plus any review focus. Read
+the full paper before reviewing; an abstract alone is not enough. If access is
+incomplete, state what you read, limit claims accordingly, and ask for missing
+material.
 
 Use a temporary working directory (your scratch directory, or `.mt/tmp/` in a
 microtask workspace) only when downloads, extracted text, rendered pages, or
 draft files are needed; skip it otherwise.
 
-Before drafting the initial review, gather brief context when available:
+Before drafting, gather brief context when available:
 
 - **Literature:** Run a few targeted searches (not an exhaustive survey) for
   closely related prior or concurrent work, omitted standard baselines, or
-  notable critiques or replications. Include verified related work that changes
-  how the reader understands the contribution or evaluation. If search is
-  unavailable, note that novelty is assessed from the paper alone.
-- **Workspace:** In a microtask workspace, briefly check existing cards (e.g.,
-  `./mt search` or `./mt list --tag paper-review`) for related past reviews or
-  active projects. Put clear connections to current projects near the end and
-  explain why each is relevant.
+  notable critiques/replications that change how the paper's contribution or
+  evaluation should be read. If search is unavailable, note that novelty is
+  assessed from the paper alone.
+- **Workspace:** In a microtask workspace, briefly check existing cards (e.g.
+  `./mt search` or `./mt list --tag paper-review`) for related reviews or active
+  projects, and link clear connections with `@ref` at the end of the Note.
 
-## Initial paper map
+## Review structure
 
-For a full review of a new paper, cover:
+Follow the sections in [note-outline.md](assets/note-outline.md) in order:
 
-- **Elevator pitch & key lesson:** One jargon-free paragraph, as if telling a
-  peer in 20 seconds why the paper is worth knowing. State what is
-  interesting, surprising, different, or transferable beyond "another method or
-  benchmark for X", plus any cautionary lesson (such as what fails or what a
-  benchmark hides). Do not paraphrase the abstract, lead with architecture or
-  acronyms, or use promotional language. If nothing is surprising or
-  transferable, say so plainly.
+- **Elevator pitch & key lesson:** One jargon-free paragraph explaining why the
+  paper is worth knowing (or not), what is genuinely interesting, surprising, or
+  transferable beyond "another method/benchmark for X", and any cautionary
+  lesson. Do not paraphrase the abstract, lead with acronyms, or use promotional
+  language.
 - **Paper map:** Paper type (methods, benchmarking, experimental, observational,
-  clinical, theoretical, review, resource, or application), the research
-  question and motivation, intended contribution, scientific or practical
-  applications, main findings, and key uncertainties.
-- **Data and evaluation:** A compact table covering datasets (type, format,
-  scale, source, and role such as training, testing, benchmarking, or external
-  validation), baselines, and evaluation strategy or metrics. Keep cells
-  uncluttered.
-- **How it actually works (especially for methods papers):**
-  - *Intuition first:* For a methods paper, walk through one concrete input,
-    what the method does to it, and the output or decision it produces. Show what
-    is learned, frozen, or hardcoded when it matters. Use an analogy or short
-    pseudocode when it makes the example easier to follow.
-  - *Technical core:* Once the intuition is clear, be more precise and formal where
-    it matters. Include the equations, loss or reward definitions, data flow,
-    and assumptions needed to check mathematical validity, expose incoherences,
-    or support the critique below. The goal is to link from the intuitions to
-    the specifics.
-  - *Separate technicalities:* Explicitly park secondary engineering or
-    scalability details (such as distributed training setup, batching tricks, or
-    runtime optimizations) so they do not obscure the core mechanism.
-- **Critical assessment & falsification:**
-  - Adapt the critical lens to the paper type rather than forcing an ML template
-    onto every discipline (methods: optimization incentives, shortcuts, leakage,
-    mathematical validity, baselines; experimental: controls and confounders;
-    observational/clinical: selection bias, confounding, reverse causality,
-    endpoints; theoretical: assumptions and boundary conditions; review:
-    evidence selection).
-  - *Claims vs. evidence:* For each central claim, identify the evidence
-    supporting it and distinguish what the evidence demonstrates from the
-    authors' interpretation. Evidence of predictive performance is not
-    necessarily evidence of mechanistic understanding or causality.
-  - *Weakest link, incoherences, & shortcuts:* Identify the single most
-    consequential assumption (if invalidated, most of the paper would not hold),
-    or say plainly if no single assumption carries the paper. Check for internal
-    incoherences, mathematical flaws, leakage, or circular evaluation. For
-    methods papers, distinguish what the authors want the system to learn from
-    what it is actually rewarded or optimized to do, and construct the simplest
-    shortcut or degenerate solution that could succeed without solving the real
-    problem. Do not treat a theoretical shortcut as proof that the model
-    exploited it; mark it as a hypothesis and note any undocumented detail that
-    determines its severity.
-  - *Simple strong baseline (methods papers):* Ask what the proposed method adds
-    over a simpler alternative. Start with the cheapest credible comparator, such
-    as an existing score, a heuristic, or a stripped-down ablation, before
-    proposing a trained replacement. Specify a comparison on the same evaluation
-    split and metric, and say whether the paper tested an equivalent.
-  - *Minimal falsification test:* Name the specific claim or assumption at risk
-    and the strongest plausible alternative explanation. Choose the cheapest
-    check that could distinguish them. Start with existing data, labels, or
-    outputs and evaluation-time controls before proposing new annotations, data
-    collection, or retraining. State what changes, what stays fixed, and which
-    result would weaken the claim.
-  - Label proposals as your assessment. Check the paper and available
-    supplement for equivalent evaluations and state what you found there.
+  clinical, theoretical, review, resource, or application), research question,
+  intended contribution, main findings, and key uncertainties.
+- **Data and evaluation:** Compact table of datasets (type, scale, source, role
+  such as training/testing/external validation), baselines, and evaluation
+  strategy or metrics.
+- **How it actually works:**
+  - *Intuition via a concrete example:* Walk one concrete input through the
+    method or study design to its output or decision. Show what is learned,
+    frozen, or hardcoded when it matters; use a short analogy or pseudocode if
+    it clarifies the flow.
+  - *Technical core:* Explicitly connect that example to the formal specifics
+    that carry the claims—equations, objectives, data flow, and assumptions
+    needed to judge validity or expose incoherences.
+  - *Parked technicalities:* Briefly separate secondary engineering or
+    scalability details (distributed training, batching tricks, runtime
+    optimizations) so they do not obscure the core mechanism.
+- **Critical assessment & falsification:** Adapt the lens to the paper type
+  (methods: optimization incentives, shortcuts, leakage, math, baselines;
+  experimental: controls and confounders; observational/clinical: selection
+  bias, confounding, reverse causality, endpoints; theoretical: assumptions and
+  boundary conditions; review: evidence selection). Cover four checks:
+  - *Claims vs. evidence:* Separate what the results actually demonstrate from
+    what the authors interpret or extrapolate (e.g. predictive accuracy is not
+    mechanistic understanding or causality).
+  - *How the main hypothesis could collapse:* Identify the single most
+    load-bearing assumption (or say plainly if none carries the paper). Check
+    for internal or mathematical incoherences, leakage, confounders, or
+    circular evaluation. For methods papers, contrast what the authors want the
+    system to learn with what it is actually optimized to do, and construct the
+    simplest shortcut or degenerate solution that could achieve the reported
+    numbers without solving the real problem. Mark unverified shortcuts as
+    hypotheses and note which undocumented details determine their severity.
+  - *Simple untested baselines or controls:* Ask what the paper adds over the
+    cheapest credible comparator—an existing score, heuristic, stripped-down
+    ablation, or basic control on the same split and metric. Check the paper and
+    supplement and state whether an equivalent was tested.
+  - *Minimal falsification test:* Name the claim at risk and the strongest
+    competing explanation, then specify the cheapest check to distinguish them
+    (preferring existing data, labels, or evaluation-time controls before new
+    data collection or retraining). State what changes, what stays fixed, and
+    which result would break the claim.
+- **Code audit** *(when code is available)*: Record the inspected version or
+  commit. Focus on substantive issues affecting validity or reproducibility:
+  bugs, paper-vs-code discrepancies, mathematical mismatches, undocumented
+  preprocessing, shared vs. frozen weights, leakage, or silent defaults. Leave
+  exhaustive inventories (file trees, full parameter tables, install/CLI dumps)
+  for follow-up Q&A unless asked. Do not claim to have run code based on
+  inspection.
+- **Context and related work:** Verified related work, omitted baselines,
+  critiques, and `@ref` links to relevant microtask cards with a brief note on
+  why each matters.
 
-Mark unclear or missing details as not reported rather than guessing.
+## Evidence standards
 
-## Code audit
+Base the review primarily on the paper. Clearly separate paper statements, code
+evidence, external findings, your own assessment, and missing details. Mark
+unclear or missing details as not reported rather than guessing. Cite sections,
+pages, figures, tables, equations, code files, and external sources only when
+verified; never fabricate citations or results.
 
-When code or a repository is available, inspect its documentation and relevant
-implementation and record the inspected version or commit.
-
-Focus the initial review on substantive issues that affect validity or
-reproducibility: bugs, paper-vs-code discrepancies, mathematical mismatches,
-undocumented preprocessing, or unstated constraints (such as shared vs. frozen
-weights, data leakage, or silent defaults). Leave exhaustive inventories (full
-file layout, parameter tables, input/output schemas, installation steps, usage
-snippets) for follow-up Q&A unless asked upfront. Do not claim to have run code
-based on inspection; installation and experiments are separate work.
-
-## Discussion and evidence
-
-Base answers primarily on the paper. Clearly separate paper statements, code
-evidence, external findings, your inference, and missing or undocumented
-information. Cite sections, pages, figures, tables, equations, code files, and
-external sources only when verified; never fabricate citations, results, or
-references.
-
-Answer simple questions directly without forcing a fixed structure; use clear
-sections for complex questions. On follow-up questions about methods or code,
-provide formal detail as needed: required and optional inputs, formats,
-dimensions, preprocessing, constraints, main processing steps, parameters and
-defaults, outputs and interpretation, failure modes, and minimum steps to run.
-
-When the user asks for a full review, give the concise conversational review
-first. Invite discussion with one question about the paper's mechanism,
-evidence, or assumptions. For a request that already specifies a focus, follow
-that focus and answer any direct question.
-
-## Save as a microtask Note
+## Microtask Note workflow and follow-up Q&A
 
 Follow the [microtask skill](../microtask/SKILL.md) for all card operations.
 
-In a microtask workspace, prepare a Note when the user asks to save the review.
-If they ask for both review and saving, give the short review before the Note
-proposal. If they ask only to save, go straight to the capture workflow. Follow
-the microtask skill's proposal and approval rules, including its immediate
-creation exception. Outside a microtask workspace, save only to a destination
-the user requests.
-
-For the saved Note, use [note-outline.md](assets/note-outline.md). Adapt the
-headings, omit irrelevant subsections, and include supporting details and
-verified source references needed to revisit the paper. Save with
-`./mt note --title "Paper review: TITLE" --tag paper-review --file -` (plus any
-agreed `--tag`, `--topic`, or `--project`).
-
-For follow-up Q&A, answer directly; append substantive discussion with
-`./mt edit REF --body --append --file -` only when asked to retain it. Do not
-create a new Note per question or overwrite a review automatically.
+- **Full review (default):** In a microtask workspace, present the review
+  directly as a complete microtask Note proposal (title, properties, and full
+  Markdown body) so the user can review and suggest changes before creation.
+  Wait for agreement unless the user explicitly asked for immediate creation.
+  Save with `./mt note --title "Paper review: TITLE" --tag paper-review --file -`
+  (plus any agreed `--tag`, `--topic`, or `--project`). Outside a microtask
+  workspace, present the review in chat and save only to a destination the user
+  requests.
+- **Structure mismatch:** If the paper clearly does not fit
+  [note-outline.md](assets/note-outline.md), propose an alternative section
+  outline first and confirm with the user before drafting the Note proposal.
+- **Targeted questions & follow-up Q&A:** If the user asks a specific question
+  instead of a full review—or asks follow-up questions about methods, math, or
+  code—answer directly without forcing the full template. Provide formal detail
+  (inputs, dimensions, preprocessing, parameters/defaults, failure modes,
+  minimum steps to run) as needed. Append substantive follow-up discussion to
+  the existing Note with `./mt edit REF --body --append --file -` only when
+  asked; never create a new Note per question or overwrite a review
+  automatically.
