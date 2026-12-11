@@ -95,6 +95,7 @@ HTML_TEMPLATE = """<!doctype html>
     ol {{ list-style: decimal; padding-left: 1.35rem; }}
     blockquote {{ margin-left: 0; padding-left: 1em; border-left: 4px solid color-mix(in srgb, CanvasText 22%, transparent); color: color-mix(in srgb, CanvasText 72%, transparent); }}
     table {{ display: block; max-width: 100%; overflow-x: auto; width: 100%; margin: 1em 0; border-spacing: 0; border-collapse: collapse; }}
+    .katex-display {{ max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: 0.25em; scrollbar-width: thin; }}
     th, td {{ padding: 6px 12px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }}
     th {{ background: color-mix(in srgb, CanvasText 7%, transparent); }}
     img {{ max-width: 100%; }}

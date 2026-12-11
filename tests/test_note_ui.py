@@ -1391,6 +1391,32 @@ console.log(JSON.stringify({ protectedResults, mathRendered, renderedHtml }));
         self.assertTrue(payload["mathRendered"])
         self.assertIn('<span class="katex">x + y</span>', payload["renderedHtml"])
 
+    def test_tilde_before_inline_code_parses_codespan_with_vendored_marked(self) -> None:
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("Node.js is unavailable")
+        script = r"""
+const fs = require("fs");
+const vm = require("vm");
+vm.runInThisContext(fs.readFileSync(__MARKED_PATH__, "utf8"));
+vm.runInThisContext(fs.readFileSync(__MD_PATH__, "utf8"));
+global.DOMPurify = { sanitize: s => s };
+const html = renderMarkdown(
+  {},
+  "*Plain reading of `auCDF@25`:* A pair ranked #1 earns `1.0` point; a pair ranked #13 earns ~`0.5` points; a pair ranked #27 or worse earns `0` points.\n\n~~`struck`~~ and `~keep~`."
+);
+process.stdout.write(html);
+"""
+        script = (
+            script.replace("__MARKED_PATH__", json.dumps(str(ROOT / "tools/web/vendor/marked/lib/marked.umd.js")))
+            .replace("__MD_PATH__", json.dumps(str(ROOT / "tools/web/js/markdown.js")))
+        )
+        result = subprocess.run([node], input=script, text=True, capture_output=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("~<code>0.5</code> points; a pair ranked #27 or worse earns <code>0</code> points.", result.stdout)
+        self.assertIn("<del><code>struck</code></del>", result.stdout)
+        self.assertIn("<code>~keep~</code>", result.stdout)
+
     def test_reference_spans_cover_ordinary_body_and_ignore_fenced_examples(self) -> None:
         import tools.taskweb as taskweb
         def note(item_id, title, body):

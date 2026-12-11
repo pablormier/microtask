@@ -113,8 +113,28 @@ function renderMarkdown(task, source) {
     }
     return origImage(...args);
   };
+  const parseOptions = { gfm: true, breaks: false, renderer };
+  if (typeof marked.Tokenizer === "function") {
+    const tokenizer = new marked.Tokenizer();
+    const origInlineText = tokenizer.inlineText.bind(tokenizer);
+    tokenizer.inlineText = function (src) {
+      // Work around marked 15.0.12's GFM inline.text regex `^([`~]+|[^`~])`, which
+      // consumes adjacent `~` and `` ` `` together (e.g. ~`0.5` eats the opening backtick).
+      const match = src.match(/^(~+)(?=`)|^(`+)(?=~)/);
+      if (match) {
+        return {
+          type: "text",
+          raw: match[0],
+          text: match[0],
+          escaped: this.lexer.state.inRawBlock,
+        };
+      }
+      return origInlineText(src);
+    };
+    parseOptions.tokenizer = tokenizer;
+  }
   const protectedMath = protectMathSpans(source || "");
-  const raw = marked.parse(protectedMath.protectedSource, { gfm: true, breaks: false, renderer });
+  const raw = marked.parse(protectedMath.protectedSource, parseOptions);
   const restored = restoreMathSpans(raw, protectedMath.mathList, protectedMath.token);
   const sanitized = DOMPurify.sanitize(restored, { USE_PROFILES: { html: true }, ADD_ATTR: ["target", "rel"] });
   if (typeof document !== "undefined" && typeof document.createElement === "function") {

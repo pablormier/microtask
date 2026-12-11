@@ -1817,7 +1817,8 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
         self.render_dashboard()
         rendered = self.output.read_text(encoding="utf-8")
         self.assertIn("DOMPurify.sanitize(restored", rendered)
-        self.assertIn('const raw = marked.parse(protectedMath.protectedSource, { gfm: true, breaks: false, renderer });', rendered)
+        self.assertIn("const parseOptions = { gfm: true, breaks: false, renderer };", rendered)
+        self.assertIn("const raw = marked.parse(protectedMath.protectedSource, parseOptions);", rendered)
         self.assertIn("x-html=\"previewHtml\"", rendered)
         self.assertIn("el.innerHTML = renderMarkdown(task, source)", rendered)
         self.assertIn('const source = referenceSource(task, "body")', rendered)
@@ -1860,6 +1861,8 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
         self.assertIn('left: "\\\\(", right: "\\\\)", display: false', rendered)
         self.assertIn('left: "$", right: "$", display: false', rendered)
         self.assertIn("renderMathInElement", rendered)
+        self.assertIn(".mt-preview .katex-display", rendered)
+        self.assertIn("overflow-x: auto;", rendered)
 
     def test_base_uri_and_renderer_hooks_present(self) -> None:
         self.render_dashboard()
@@ -1871,7 +1874,8 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
         self.assertIn("renderer.link = function", rendered)
         self.assertIn("renderer.image = function", rendered)
         self.assertIn('resolveUrl(task.base_uri || "", token.href)', rendered)
-        self.assertIn('const raw = marked.parse(protectedMath.protectedSource, { gfm: true, breaks: false, renderer });', rendered)
+        self.assertIn("const parseOptions = { gfm: true, breaks: false, renderer };", rendered)
+        self.assertIn("const raw = marked.parse(protectedMath.protectedSource, parseOptions);", rendered)
 
     def test_overdue_filter_excludes_today(self) -> None:
         self.render_dashboard()

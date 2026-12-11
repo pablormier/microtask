@@ -158,7 +158,7 @@ textarea.mt-detail-title-input:focus { border-color: var(--mt-focus); background
 textarea.mt-detail-title-input:disabled { opacity: 1; cursor: default; }
 .mt-detail-navigation { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 
-.mt-preview { overflow-wrap: break-word; line-height: 1.6; }
+.mt-preview { min-width: 0; overflow-wrap: break-word; line-height: 1.6; }
 .mt-preview a[href^="#mt-card-"] {
   text-decoration: underline dotted;
   text-underline-offset: 3px;
@@ -455,7 +455,15 @@ button.mt-button.mt-button-quiet.mt-comment-delete-btn:enabled:focus-visible {
 .mt-task-checkbox:disabled { cursor: default; }
 .mt-preview a { display: inline; }
 .mt-preview a.mt-image-link { display: block; width: fit-content; max-width: 100%; }
-.mt-preview table { display: block; overflow-x: auto; }
+.mt-preview table, .mt-comment-body table { display: block; overflow-x: auto; }
+.mt-preview .katex-display,
+.mt-comment-body .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25em;
+  scrollbar-width: thin;
+}
 .mt-preview img {
   display: block;
   max-width: 100%;
