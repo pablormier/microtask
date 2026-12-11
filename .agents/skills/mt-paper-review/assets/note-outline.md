@@ -2,31 +2,31 @@
 
 ## Elevator pitch & key lesson
 
-[One jargon-free paragraph on why the paper is worth knowing (or not) and any cautionary lesson]
+[One plain-language paragraph on why the paper is worth knowing (or not) and any cautionary lesson]
 
 ## Paper map
 
-[Paper type, research question, intended contribution, main findings, and key uncertainties]
+[Paper type, research question, main contribution, main findings, and key open questions]
 
 ## Data and evaluation
 
-[Compact table: dataset (type, scale, source), role in paper, baselines, and evaluation metrics]
+[Compact table: dataset (type, size, source), role in paper, baselines, and evaluation metrics]
 
 ## How it actually works
 
-[Walk one concrete input through the method or study design to its output, then connect it explicitly to the formal technical core (equations, objectives, data flow, assumptions). Briefly park secondary engineering details.]
+[Walk one concrete input through the method or study to its output, then connect it directly to the exact equations, loss or objective, data flow, and assumptions. Keep secondary engineering details brief and separate.]
 
 ## Critical assessment & falsification
 
-[Claims vs. evidence, and how the main hypothesis could collapse (load-bearing assumption, incoherences, leakage/confounders, or simplest shortcut).]
+[What the evidence actually proves, and how the main claim could fall apart (the assumption everything depends on, contradictions, leakage/confounders, or the simplest shortcut).]
 
-- **Simple untested baseline / control:** [Cheapest credible comparator on the same split/metric, and whether the paper or supplement tested an equivalent.]
-- **Minimal falsification test:** [Target claim, competing explanation, cheapest check using existing data/outputs first, what stays fixed, and the result that would break the claim.]
+- **Simple untested baseline / control:** [Simplest fair alternative on the same split and metric, and whether the paper or supplement tested something like it.]
+- **Minimal falsification test:** [Claim at risk, strongest rival explanation, simplest check using existing data/outputs first, what stays fixed, and what result would weaken the claim.]
 
 ## Code audit
 
-[When code is available: inspected version/commit and substantive bugs, math mismatches, or paper-vs-code discrepancies]
+[When code is available: checked version/commit and real bugs, math mismatches, or paper-vs-code differences]
 
 ## Context and related work
 
-[Verified related work, omitted baselines, critiques, and @refs to related cards]
+[Verified related work, missing baselines, critiques, and @refs to related cards]
