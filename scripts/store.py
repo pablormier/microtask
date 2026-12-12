@@ -589,6 +589,8 @@ def item_json_record(
         *CLAIM_FIELDS,
     )
     record = {field: item.frontmatter.get(field) for field in fields}
+    if "generated_by" in item.frontmatter:
+        record["generated_by"] = item.frontmatter["generated_by"]
     record["due_kind"] = due_kind_value(item.frontmatter)
     record["hidden"] = is_hidden(item)
     record["needs_review"] = item.frontmatter.get("needs_review") is True
@@ -626,6 +628,8 @@ def item_compact_json_record(item: Card) -> dict[str, object]:
         record["type"] = item.frontmatter.get("type")
     if item.frontmatter.get("due"):
         record["due_kind"] = due_kind_value(item.frontmatter)
+    if "generated_by" in item.frontmatter:
+        record["generated_by"] = item.frontmatter["generated_by"]
     if item.frontmatter.get("needs_review") is True:
         record["needs_review"] = True
     if item.frontmatter.get("archived") is True:

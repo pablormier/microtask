@@ -2,7 +2,7 @@
 name: mt-weekly
 description: Summarize what was done in microtask over the past week (or another period) as a short report with the most important points, and optionally save it as a weekly note. Use for weekly summaries, standup or status updates, and "what did I do this week" questions.
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Summarize the week
@@ -32,9 +32,13 @@ Check `mt topic list --paths` to see how the workspace is organized:
 Run these read queries:
 - `mt list --completed-since PERIOD --full` for finished tasks. This is the
   core of the report.
-- `mt list --updated-since PERIOD --compact` to spot work that moved without
-  finishing (tasks in `doing` or waiting, new notes, and comments), followed by
-  `mt read @REF [@REF2 ...] --json` on the relevant cards from this period.
+- `mt list --kind task --updated-since PERIOD --compact` to spot work that
+  moved without finishing, including tasks in `doing` or waiting and recent
+  comments.
+- `mt list --kind note --updated-since PERIOD --exclude-generated --compact`
+  for notes that may capture the user's work. For older notes without the
+  field, skip outputs you can identify as generated, such as previous weekly
+  summaries. Use `mt read @REF [@REF2 ...] --json` on relevant cards.
 - `mt time report --session-since PERIOD` when the workspace tracks time.
 - `mt focus --json` for deadlines coming up soon.
 
@@ -90,4 +94,5 @@ Note:
   exists (such as a `.../weekly` topic), or suggest a `weekly` subtopic under
   the active scope.
 - Follow the [microtask skill](../microtask/SKILL.md) creation workflow and
-  save with `mt note` only after the user confirms.
+  save with `mt note --generated-by "mt-weekly@VERSION"` only after the user
+  confirms. Use this skill's `metadata.version` for `VERSION`.

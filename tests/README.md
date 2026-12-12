@@ -48,12 +48,17 @@ tests core write operations and typed errors directly against a data-only
 `Workspace` in-process, while CLI contract and multi-process tests (`test_golden_cli.py`,
 `test_publish.py`, `test_update.py`, `test_web.py`) cover process boundaries and locks.
 
-Run the parallel suite (with the 60s time budget) or `unittest discover`:
+For narrow changes, pass the affected test files or modules to the parallel
+runner. Omit the targets when broader coverage is useful, or use `unittest discover`.
 
 ```sh
+python3 tests/run.py tests/test_card_format.py tests/test_card_query.py
 python3 tests/run.py
 env -u MT_WORKSPACE -u MT_PROJECT -u MT_TOPIC python3 -m unittest discover -s tests -v
 ```
+
+The runner reports elapsed time. Pass `--budget SECONDS` to fail a run that
+exceeds that duration. The check runs after the tests finish.
 
 The parallel runner clears inherited workspace and scope settings so the tests
 use their temporary workspaces.

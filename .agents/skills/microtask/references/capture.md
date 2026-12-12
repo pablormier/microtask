@@ -10,12 +10,13 @@
    urgency alone is not a deadline. Mention any inference that matters and ask
    about real ambiguity.
 
-   End each new card's body with one italic line, such as
-   `*Created with mt-paper-review v1.0.0.*`. Use the `name` and
-   `metadata.version` from the skill file that produced the card's content. Use
-   `microtask` for routine captures. If the skill file has no version, omit
-   the line. Include the footer in any proposal and in the saved body, even
-   for immediate creation.
+   For content the agent generates, include `generated_by` in the proposal
+   and pass `--generated-by NAME@VERSION` when saving. Use the `name` and
+   `metadata.version` of the skill that produced the content. Use just `NAME`
+   if the skill has no version, or the agent's name if no skill produced it.
+   User approval does not change provenance. Leave the field unset when
+   capturing the user's own work or words, including routine task capture.
+   Record provenance in this property and leave it out of the Markdown body.
 
 3. **Show the complete proposal.** Title, kind, status, every property
    (including defaults and unset fields), and the full Markdown body. A summary
@@ -39,7 +40,7 @@
    also claims it). Pass the body on stdin:
 
    ```sh
-   ./mt note --title "Research discussion" --file - <<'BODY'
+   ./mt note --title "Research discussion" --generated-by "SKILL@VERSION" --file - <<'BODY'
    ## Findings
 
    Tables, equations, and code are all fine here.

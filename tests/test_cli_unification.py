@@ -63,6 +63,32 @@ class CLIUnificationTests(unittest.TestCase):
         records = self.json(self.run_mt("list", "--kind", "note", "--needs-review", "--all", "--json"))
         self.assertEqual([item["ref"] for item in records], [receipt["ref"]])
 
+    def test_generated_provenance_is_filterable_and_editable_without_changing_body(self):
+        body = "Weekly findings\n\n## Results\nVerified the totals.\n"
+        source = {"name": "mt-weekly", "version": "1.0.1"}
+        generated = self.json(self.run_mt(
+            "note", "--title", "Generated report", "--generated-by", "mt-weekly@1.0.1",
+            "--file", "-", "--json", input_bytes=body.encode(),
+        ))
+        own_note = self.json(self.run_mt("note", "Weekly findings from my notebook", "--json"))
+        self.assertEqual(generated["properties"]["generated_by"], source)
+        self.assertNotIn("generated_by", own_note["properties"])
+
+        listed = self.json(self.run_mt("list", "--kind", "note", "--exclude-generated", "--json"))
+        self.assertEqual([card["ref"] for card in listed], [own_note["ref"]])
+        matched = self.json(self.run_mt("search", "Weekly findings", "--generated-by", "MT-WEEKLY", "--compact"))
+        self.assertEqual(matched["ref"], generated["ref"])
+        self.assertEqual(matched["generated_by"], source)
+
+        invalid = self.run_mt("edit", generated["ref"], "--set", "generated_by=mt-weekly@", "--json")
+        self.assertNotEqual(invalid.returncode, 0)
+        self.assertEqual(self.snapshot(generated["ref"])["content_hash"], generated["content_hash"])
+        corrected = self.json(self.run_mt("edit", generated["ref"], "--set", "generated_by=other-agent", "--json"))
+        self.assertEqual(corrected["properties"]["generated_by"], {"name": "other-agent"})
+        cleared = self.json(self.run_mt("edit", generated["ref"], "--set", "generated_by=null", "--json"))
+        self.assertNotIn("generated_by", cleared["properties"])
+        self.assertEqual(cleared["body"], body)
+
     def test_unchanged_web_metadata_does_not_trigger_auto_sync(self):
         created = self.json(self.run_mt("note", "Body", "--title", "No change", "--json"))
         before = self.snapshot(created["ref"])

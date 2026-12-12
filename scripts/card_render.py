@@ -151,6 +151,7 @@ def render_item_document(
     github_source: object = None,
     github_source_hash: object = None,
     capture_id: str | None = None,
+    generated_by: dict[str, str] | None = None,
     status: object | None = None,
     task_type: object | None = None,
     next_action: str | None = None,
@@ -170,6 +171,8 @@ def render_item_document(
             properties[field] = True
     if tags:
         properties["tags"] = tags
+    if generated_by is not None:
+        properties["generated_by"] = generated_by
     if item_mode == "task":
         if status is None or task_type is None:
             raise ValueError("task status and type are required")
@@ -314,6 +317,7 @@ def render_new_card(
     tags: list[str] | None = None,
     created_at: str | None = None,
     capture_id: str | None = None,
+    generated_by: dict[str, str] | None = None,
     archived: bool = False,
     hidden: bool = False,
     needs_review: bool = False,
@@ -332,7 +336,7 @@ def render_new_card(
         task_type=task_type, next_action=next_action,
         processing_instructions=processing_instructions_text,
         archived=archived, hidden=hidden, needs_review=needs_review,
-        capture_id=capture_id,
+        capture_id=capture_id, generated_by=generated_by,
     )
 
 
@@ -381,6 +385,7 @@ def card_capture_fields(card: Card) -> dict[str, object]:
         "type": fm.get("type") if card.is_task else None,
         "next_action": card.next_action or None,
         "processing_instructions": fm.get("processing_instructions") or None,
+        "generated_by": fm.get("generated_by"),
         "priority": fm.get("priority"), "project": fm.get("project"), "topic": fm.get("topic"),
         "due": fm.get("due"), "due_kind": due_kind_value(fm), "tags": fm.get("tags") or [],
         "needs_review": fm.get("needs_review") is True,
@@ -493,6 +498,8 @@ def parse_field_assignment(field: str, value: str) -> object:
     """Parse one ``FIELD=VALUE`` string into a typed metadata property value."""
     if field == "tags":
         return parse_tag_json(value)
+    if field == "generated_by":
+        return None if value == "null" else card_format.parse_generated_by(value)
     if field in card_format.BOOLEAN_METADATA:
         if value not in {"true", "false"}:
             raise ValueError(f"{field} must be true or false")

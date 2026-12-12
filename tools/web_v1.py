@@ -255,6 +255,7 @@ def _v1_add(ws: Workspace, body: dict, by: str | None) -> tuple[HTTPStatus, dict
             text,
             title=resolved_title,
             capture_id=capture_id,
+            generated_by=body.get("generated_by"),
             created_at=created_at,
             status=status,
             task_type=task_type,

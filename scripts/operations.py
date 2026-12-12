@@ -236,6 +236,7 @@ def create_card(
     title: str,
     created: str | None = None,
     capture_id: str | None = None,
+    generated_by: dict[str, str] | None = None,
     status: str | None = None,
     task_type: str | None = None,
     next_action: str = "",
@@ -288,6 +289,7 @@ def create_card(
     desired = {
         "kind": kind, "title": title, "created": created, "status": status, "type": task_type,
         "next_action": next_action or None, "processing_instructions": instructions or None,
+        "generated_by": generated_by,
         **shared, "needs_review": bool(needs_review), "archived": bool(archived), "hidden": bool(hidden),
     }
     if capture_id is not None:
@@ -308,7 +310,7 @@ def create_card(
             next_action=next_action, processing_instructions_text=instructions,
             priority=str(shared["priority"]), project=shared["project"], topic=shared["topic"],
             due=shared["due"], due_kind=shared["due_kind"], tags=shared["tags"],
-            created_at=created, capture_id=capture_id,
+            created_at=created, capture_id=capture_id, generated_by=generated_by,
             archived=bool(archived), hidden=bool(hidden), needs_review=bool(needs_review),
             ws=resolved,
         )
@@ -334,6 +336,7 @@ def capture_card(
     *,
     title: str | None = None,
     capture_id: str | None = None,
+    generated_by: dict[str, str] | None = None,
     created_at: str | None = None,
     capture_timestamp: str | None = None,
     status: str | None = None,
@@ -376,6 +379,7 @@ def capture_card(
         text,
         title=resolved_title,
         capture_id=normalized_capture_id,
+        generated_by=generated_by,
         created=created_at or capture_timestamp,
         status=status if kind == "task" else None,
         task_type=task_type if kind == "task" else None,
@@ -402,6 +406,7 @@ def op_create(
     *,
     title: str | None = None,
     capture_id: str | None = None,
+    generated_by: dict[str, str] | None = None,
     created_at: str | None = None,
     capture_timestamp: str | None = None,
     status: str | None = None,
@@ -429,6 +434,7 @@ def op_create(
                 kind,
                 title=title,
                 capture_id=capture_id,
+                generated_by=generated_by,
                 created_at=created_at,
                 capture_timestamp=capture_timestamp,
                 status=status,

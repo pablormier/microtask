@@ -2,7 +2,7 @@
 name: mt-paper-review
 description: Critically read a research paper, explain how it works in plain language tied to the technical details, surface clear weaknesses, and propose the review as a microtask Note.
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
 ---
 
 # Critical paper review
@@ -132,9 +132,10 @@ Follow the [microtask skill](../microtask/SKILL.md) for all card operations.
   directly as a complete microtask Note proposal (title, properties, and full
   Markdown body) so the user can review and suggest edits before creating it.
   Wait for agreement unless the user explicitly asked for immediate creation.
-  Save with `./mt note --title "Paper review: TITLE" --tag paper-review --file -`
-  (plus any agreed `--tag`, `--topic`, or `--project`). Outside a microtask
-  workspace, present the review in chat and save only where the user asks.
+  Save with `./mt note --title "Paper review: TITLE" --tag paper-review --generated-by "mt-paper-review@VERSION" --file -`
+  (plus any agreed `--tag`, `--topic`, or `--project`). Use this skill's
+  `metadata.version` for `VERSION`. Outside a microtask workspace, present
+  the review in chat and save only where the user asks.
 - **Structure mismatch:** If the paper clearly does not fit
   [note-outline.md](assets/note-outline.md), propose a different section outline
   first and confirm with the user before drafting the Note proposal.

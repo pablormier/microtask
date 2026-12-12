@@ -327,6 +327,8 @@ def _register_capture_parsers(sub: argparse._SubParsersAction) -> None:
         capture.add_argument("--file", metavar="PATH", help="read UTF-8 Markdown body from a file; - reads stdin")
         capture.add_argument("--instructions", help="set optional Processing instructions in the same creation transaction")
         capture.add_argument("--instructions-file", metavar="PATH", help="read Processing instructions from a UTF-8 file")
+        capture.add_argument("--generated-by", metavar="NAME[@VERSION]", type=card_format.parse_generated_by,
+                             help="record the skill or agent that generated this card's content")
         capture.add_argument("--title", help="use a separate single-line title; otherwise derive it from capture text (up to 80 characters); full text stays in the body")
         if name == "add":
             capture.add_argument("--kind", choices=("task", "note"),
@@ -560,6 +562,7 @@ def _register_mutation_parsers(sub: argparse._SubParsersAction) -> None:
         "due accepts YYYY-MM-DD or YYYY-MM-DDTHH:MM:SS; set due_kind in the same\n"
         "edit when adding or clearing due. Use 'mt settings --json' for configured\n"
         "priority, type, and due_kind values.\n\n"
+        "Set generated_by to NAME[@VERSION] or null to clear it.\n\n"
         "Examples:\n"
         "  mt edit REF --set hidden=true --set priority=high\n"
         "  mt edit REF --set due=2026-12-01 --set due_kind=target\n"

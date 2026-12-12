@@ -2,7 +2,7 @@
 name: mt-plan
 description: Plan the week ahead in microtask, highlighting deadlines, started work, and follow-ups in plain language, then hand off to focus for the first task. Use for Monday morning planning or "what should I do this week" questions.
 metadata:
-  version: "1.0.0"
+  version: "1.0.1"
 ---
 
 # Plan the week ahead
@@ -29,8 +29,10 @@ when the user narrows the week (for example, "work only").
   that need lead time now.
 - `mt list --status doing --full` and `mt list --status waiting --full` to see
   what is already started or waiting on someone else, and how long it has sat.
-- `mt list --completed-since 7d --full` and `mt list --updated-since 7d --full`
-  to see recent momentum and Friday's unfinished threads.
+- `mt list --completed-since 7d --full` and
+  `mt list --kind task --updated-since 7d --full` to see recent momentum and
+  Friday's unfinished threads. For notes about the user's recent work, use
+  `mt list --kind note --updated-since 7d --exclude-generated --full`.
 - `mt list --triage --limit 5 --full` to note whether unreviewed inbox items
   are piling up (or if an urgent capture belongs in this week's plan), without
   triaging them here.

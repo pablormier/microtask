@@ -27,13 +27,13 @@ GITHUB_SOURCE_FIELDS = ("github_source", "github_source_hash")
 FIELD_ORDER = (
     "id", "capture_id", "title", "kind", "status", "priority", "order", "type",
     "project", "topic", "due", "due_kind", "created", "updated",
-    "completed", "archived", "hidden", "needs_review", "tags",
+    "completed", "archived", "hidden", "needs_review", "tags", "generated_by",
     "next_action", "processing_instructions", *CLAIM_FIELDS,
     *GITHUB_SOURCE_FIELDS, "comments", "time_entries", "timer",
 )
 EDITABLE_METADATA = frozenset({
     "title", *BOOLEAN_METADATA, "topic", "due", "due_kind", "priority", "project", "tags",
-    "next_action", "processing_instructions",
+    "next_action", "processing_instructions", "generated_by",
 })
 TASK_ONLY_FIELDS = frozenset({
     "next_action", "status", "type", "completed", "time_entries", "timer", *CLAIM_FIELDS,
@@ -399,9 +399,34 @@ def _validate_organization_fields(properties: dict[str, object], *, effective_ki
     return errors
 
 
+def _generated_by_error(value: object) -> str | None:
+    if not isinstance(value, dict) or set(value) not in ({"name"}, {"name", "version"}):
+        return "generated_by requires a name and accepts an optional version"
+    for key, part in value.items():
+        if not isinstance(part, str) or not re.fullmatch(r"[^\s@\x00]+", part):
+            return f"generated_by {key} must be non-empty text without whitespace or '@'"
+    return None
+
+
+def parse_generated_by(text: str) -> dict[str, str]:
+    """Parse the CLI's NAME[@VERSION] spelling into card metadata."""
+    name, separator, version = text.partition("@")
+    value = {"name": name}
+    if separator:
+        value["version"] = version
+    error = _generated_by_error(value)
+    if error:
+        raise CardFormatError(error)
+    return value
+
+
 def _validate_provenance_and_claims(properties: dict[str, object], *, stored_kind: object) -> list[str]:
-    """Validate capture/GitHub provenance, claim fields, and task-only field exclusions on notes."""
+    """Validate provenance, claim fields, and task-only field exclusions on notes."""
     errors: list[str] = []
+    if "generated_by" in properties:
+        error = _generated_by_error(properties["generated_by"])
+        if error:
+            errors.append(error)
     if "capture_id" in properties:
         capture_id = properties["capture_id"]
         try:
@@ -631,7 +656,7 @@ def apply_property_patch(
         changes["due_kind"] = None
 
     result = dict(properties)
-    nullable_fields = {"project", "topic", "due", "due_kind"}
+    nullable_fields = {"project", "topic", "due", "due_kind", "generated_by"}
     for field, value in changes.items():
         current = properties.get(field)
         if field == "title":

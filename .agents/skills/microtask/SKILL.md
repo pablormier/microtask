@@ -2,7 +2,7 @@
 name: microtask
 description: Operate microtask's deterministic CLI to capture, find, edit, organize, time, claim, and synchronize tasks and notes in a selected workspace. Use for task and note operations, not application development.
 metadata:
-  version: "1.0.1"
+  version: "1.0.2"
 ---
 
 # Operate microtask
@@ -34,6 +34,11 @@ no required sections or special headings. A clear task can have an empty body.
 Organize with `topic`, a `/`-separated path such as `learning/rust`. Reuse
 topics from `mt topic list --paths`, and never invent topics, projects, or dates.
 Projects are finite efforts; tags are keywords.
+
+`generated_by` records who generated the card's content. Use
+`mt list --exclude-generated` or `mt search --exclude-generated` when a
+workflow needs to skip generated material, or `--generated-by NAME` to find
+output of a specific skill or agent.
 
 Statuses: `inbox` needs clarification, `active` is ready to do, `doing` is
 being worked on.
@@ -79,7 +84,8 @@ Each `--old` passage must match exactly once, so the hash is optional there.
 Full replacement needs the hash; if it no longer matches, the card changed:
 read it again and rethink the edit rather than retrying with the new hash.
 Keep the user's original text and history. When rewriting, preserve replaced
-substance in the body and keep any existing `Created with` footer.
+substance in the body. Preserve provenance on routine edits, including any
+legacy `Created with` footer.
 
 For the same change across many cards, use `mt bulk-edit` to write a plan file,
 review it, then apply that exact file.

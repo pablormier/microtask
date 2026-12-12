@@ -440,11 +440,18 @@ class RemoteModeTests(unittest.TestCase):
         self.assertIn("read-only", bad_focus.stderr)
 
     def test_remote_convert_roundtrip_and_hash_guard(self) -> None:
-        noted = self.run_remote_mt("note", "Remote convertible note", "--json", token=self.alice_token)
+        noted = self.run_remote_mt(
+            "note", "Remote convertible note", "--generated-by", "test-agent@1.0", "--json", token=self.alice_token,
+        )
         self.assertEqual(noted.returncode, 0, noted.stderr)
         note_receipt = json.loads(noted.stdout)
+        source = {"name": "test-agent", "version": "1.0"}
+        self.assertEqual(note_receipt["properties"]["generated_by"], source)
         ref = note_receipt["ref"]
         stale_hash = note_receipt["content_hash"]
+        listed = self.run_remote_mt("list", "--kind", "note", "--exclude-generated", "--json", token=self.bob_token)
+        self.assertEqual(listed.returncode, 0, listed.stderr)
+        self.assertEqual(json.loads(listed.stdout), [])
 
         to_task = self.run_remote_mt(
             "convert", ref, "task", "--status", "active", "--expected-hash", stale_hash, "--json",
@@ -494,7 +501,9 @@ class RemoteModeTests(unittest.TestCase):
         self.assertTrue(back_receipt["changed"])
         read_note = self.run_remote_mt("read", ref, "--json", token=self.alice_token)
         self.assertEqual(read_note.returncode, 0, read_note.stderr)
-        self.assertEqual(json.loads(read_note.stdout)["properties"]["kind"], "note")
+        properties = json.loads(read_note.stdout)["properties"]
+        self.assertEqual(properties["kind"], "note")
+        self.assertEqual(properties["generated_by"], source)
 
 
 if __name__ == "__main__":

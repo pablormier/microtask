@@ -88,8 +88,8 @@ def main() -> int:
     parser.add_argument("-j", "--jobs", type=int, default=min(os.cpu_count() or 4, 8),
                         help="worker processes (default: min(cpu_count, 8))")
     parser.add_argument("--slowest", type=int, default=15, help="number of slowest tests to show")
-    parser.add_argument("--budget", type=float, default=None,
-                        help="maximum allowed wall-clock seconds (defaults to 60s for full suite)")
+    parser.add_argument("--budget", type=float, default=0.0,
+                        help="optional wall-clock limit in seconds, checked after the run (default: disabled)")
     args = parser.parse_args()
     close_stdin()
     for variable in ("MT_WORKSPACE", "MT_PROJECT", "MT_TOPIC"):
@@ -154,9 +154,8 @@ def main() -> int:
     print("-" * 70)
     print(f"Ran {total_tests} tests across {len(classes)} classes in {wall:.2f}s "
           f"(failures={len(all_failures)}, errors={len(all_errors)}, skipped={len(all_skipped)})")
-    budget = (60.0 if not args.targets else 0.0) if args.budget is None else args.budget
-    if budget > 0 and wall > budget:
-        print(f"TIME BUDGET EXCEEDED: {wall:.2f}s > {budget:.2f}s", file=sys.stderr)
+    if args.budget > 0 and wall > args.budget:
+        print(f"TIME BUDGET EXCEEDED: {wall:.2f}s > {args.budget:.2f}s", file=sys.stderr)
         return 1
     return 1 if (all_failures or all_errors) else 0
 

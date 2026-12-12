@@ -50,7 +50,7 @@ class CaptureCLITests(unittest.TestCase):
         self.process = subprocess.Popen(
             [str(self.root / "mt"), "capture", *([text] if text else [])],
             cwd=self.root, stdin=slave, stdout=slave, stderr=slave,
-            env={**os.environ, "TERM": "xterm", "MT_USERNAME": "capture-test-run",
+            env={**os.environ, "TERM": "xterm", "COLUMNS": "80", "MT_USERNAME": "capture-test-run",
                  "VISUAL": f"{sys.executable} {self.root / 'editor.py'}"},
         )
         os.close(slave)

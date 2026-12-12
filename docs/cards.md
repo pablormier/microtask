@@ -45,6 +45,24 @@ The experiments establish prediction performance.
 - `next_action` is task-only. `processing_instructions` is optional guidance
   for triage. microtask never reads instructions from the body.
 
+## Generated content
+
+Use `--generated-by NAME[@VERSION]` with `mt add` or `mt note` when a skill or
+agent generated the card's content. For example, `--generated-by mt-weekly@1.0.1`
+writes this property in frontmatter:
+
+```yaml
+generated_by:
+  name: mt-weekly
+  version: '1.0.1'
+```
+
+Use `--generated-by NAME` with `mt list` or `mt search` to find a skill's output,
+or `--exclude-generated` to omit cards with this property. Cards without
+the property remain eligible for reports. To record confirmed
+provenance on an existing card, use `mt edit REF --set generated_by=NAME[@VERSION]`.
+Use `--set generated_by=null` to clear it.
+
 ## Running timers
 
 `mt time start` writes the running timer onto the card, together with the

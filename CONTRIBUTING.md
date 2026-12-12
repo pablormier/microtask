@@ -47,7 +47,7 @@ Prefer small, explicit code and fewer concepts.
 
 Before finishing, run the relevant tests (see the [test guide](tests/README.md)),
 `bash -n mt install.sh`, `python3 -m py_compile scripts/*.py tools/*.py`, and
-`./mt validate`.
+`./mt validate`. For narrow changes, select the affected test files or modules.
 
 ## Working in a clone
 

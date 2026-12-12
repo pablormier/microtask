@@ -1398,10 +1398,10 @@ console.log(JSON.stringify({ protectedResults, mathRendered, renderedHtml }));
         script = r"""
 const fs = require("fs");
 const vm = require("vm");
-vm.runInThisContext(fs.readFileSync(__MARKED_PATH__, "utf8"));
-vm.runInThisContext(fs.readFileSync(__MD_PATH__, "utf8"));
-global.DOMPurify = { sanitize: s => s };
-const html = renderMarkdown(
+const browser = vm.createContext({ DOMPurify: { sanitize: s => s } });
+vm.runInContext(fs.readFileSync(__MARKED_PATH__, "utf8"), browser);
+vm.runInContext(fs.readFileSync(__MD_PATH__, "utf8"), browser);
+const html = browser.renderMarkdown(
   {},
   "*Plain reading of `auCDF@25`:* A pair ranked #1 earns `1.0` point; a pair ranked #13 earns ~`0.5` points; a pair ranked #27 or worse earns `0` points.\n\n~~`struck`~~ and `~keep~`."
 );
