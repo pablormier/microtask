@@ -21,13 +21,14 @@ If I only ask a question about a source, answer it in chat.
      and any stated RSVP deadline or link.
    - Article → note. Summarize the main point and useful takeaways in
      plain language. Include the original URL.
-   - Technical or scientific article → use the paper-review skill when
-     examining the methods, evidence, or limitations would help explain
-     the main claims. Read the skill and its Markdown outline, then use
-     the relevant sections for the issue body. Skip the local workspace
-     and saving steps.
-     Skill: https://github.com/pablormier/microtask/blob/main/.agents/skills/mt-paper-review/SKILL.md
-     Outline: https://github.com/pablormier/microtask/blob/main/.agents/skills/mt-paper-review/assets/note-outline.md
+   - Technical or scientific article → lightweight capture note (do not
+     write a full paper review here). Include a clear, plain-language
+     summary of what it is about, context if available (such as where it
+     was seen or why it matters), the original source link(s), and useful
+     extras only when available (such as a link to code or datasets).
+     Include an explicit note in the body that during triage this note
+     should be replaced in place using the appropriate skill instead of
+     creating a new note.
 
    Use the same judgment for other sources. If a source contains useful
    reference material and a concrete follow-up, draft two issues. Flag

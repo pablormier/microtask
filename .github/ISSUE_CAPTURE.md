@@ -36,11 +36,18 @@ it appears useful to keep or act on. Answer questions about a source in chat.
   main point and useful takeaways in plain language and include the original
   URL. For a screenshot, use the visible content to make the same distinction.
   An invitation suggests a task and an excerpt worth keeping suggests a note.
-- For a technical or scientific article, use the [paper-review skill](../.agents/skills/mt-paper-review/SKILL.md)
-  when examining the methods, evidence, or limitations would help explain
-  the main claims. Adapt the relevant parts of the [note outline](../.agents/skills/mt-paper-review/assets/note-outline.md)
-  for the issue body. Publish through GitHub here. The skill's workspace
-  lookup and local save commands apply when working directly in microtask.
+- For a technical or scientific article, keep the capture lightweight instead of
+  writing a full paper review here; full review happens later during local
+  triage using the appropriate skill. Capture only the essentials:
+  - A clear, plain-language summary of what the article or paper is about.
+  - Context when available (for example, where it was seen, who shared it, or
+    why it matters).
+  - Original source links (using absolute URLs).
+  - Useful additional details only when available (such as a link to code,
+    datasets, a project page, or other notable information).
+  - An explicit note in the body stating that during triage this note should be
+    replaced in place (using the appropriate skill) instead of creating a new
+    note.
 
 ### Publishing issues
 
@@ -70,9 +77,13 @@ the importer closes an issue only after the local capture is durable and any
 configured sync succeeds. Closing means “captured,” not “work completed.”
 
 Triage notes with `mt list --needs-review` (or `mt list --triage --full`) and
-inspect them with `mt read`. Keep useful source text with minimal edits. Leave
-reference material as a note. For a pure action, convert the note to a task
-(`mt convert REF task`) after reviewing it. For mixed reference and action
+inspect them with `mt read`. Keep useful source text with minimal edits, except
+for captures meant to be expanded during triage with a dedicated skill (such as
+a technical or scientific article reviewed with `mt-paper-review`), where the
+processed result replaces the captured note in place at the same reference
+instead of creating a new note, preserving verified links and relevant context.
+Leave reference material as a note. For a pure action, convert the note to a
+task (`mt convert REF task`) after reviewing it. For mixed reference and action
 content, keep the reference as a note and create a separate task for the
 action. Clear `needs_review` (`mt edit REF --no-needs-review`) only after the
 full disposition is complete and approved. Relative Markdown links in the
