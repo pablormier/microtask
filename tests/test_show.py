@@ -89,6 +89,33 @@ tags:
         import mdviz
         self.assertEqual(mdviz.inline_script('a="</script><b>"; "</SCRIPT'), 'a="<\\/script><b>"; "<\\/SCRIPT')
 
+    def test_mermaid_is_inlined_only_when_diagram_fence_is_present(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            plain = Path(directory) / "plain.md"
+            plain.write_text("# Plain\n\nNo diagrams here.\n", encoding="utf-8")
+            plain_out = Path(directory) / "plain.html"
+            res_plain = subprocess.run(
+                [sys.executable, str(MDVIZ), str(plain), "--out", str(plain_out), "--no-open"],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(res_plain.returncode, 0, res_plain.stderr)
+            plain_html = plain_out.read_text(encoding="utf-8")
+            self.assert_offline(plain_html)
+            self.assertLess(len(plain_html), 1_500_000)
+
+            diagram = Path(directory) / "diagram.md"
+            diagram.write_text("# Flow\n\n```mermaid\nflowchart TD\n    A[Start] --> B[End]\n```\n", encoding="utf-8")
+            diagram_out = Path(directory) / "diagram.html"
+            res_diagram = subprocess.run(
+                [sys.executable, str(MDVIZ), str(diagram), "--out", str(diagram_out), "--no-open"],
+                text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(res_diagram.returncode, 0, res_diagram.stderr)
+            diagram_html = diagram_out.read_text(encoding="utf-8")
+            self.assert_offline(diagram_html)
+            self.assertGreater(len(diagram_html), 2_000_000)
+            self.assertIn("renderMermaidBlocks(root)", diagram_html)
+
     def test_inlined_marked_still_renders_markdown(self) -> None:
         node = shutil.which("node")
         if not node:

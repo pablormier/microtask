@@ -178,6 +178,179 @@ function hasMarkdownLibs() {
   return typeof window !== "undefined" && Boolean(window.marked && window.DOMPurify);
 }
 
+const MERMAID_SCRIPT_URL = "/vendor/mermaid/dist/mermaid.min.js";
+const MERMAID_SVG_CACHE = new Map();
+const MERMAID_SVG_CACHE_MAX = 100;
+let mermaidLoadPromise = null;
+let mermaidRenderCounter = 0;
+let mermaidInitializedTheme = "";
+
+function currentMermaidTheme() {
+  if (typeof document !== "undefined" && document.documentElement) {
+    const explicit = document.documentElement.dataset && document.documentElement.dataset.theme;
+    if (explicit === "dark") return "dark";
+    if (explicit === "light") return "default";
+  }
+  try {
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches) {
+      return "dark";
+    }
+  } catch (_) {}
+  return "default";
+}
+
+function loadMermaidLibrary() {
+  if (typeof window === "undefined" || typeof document === "undefined") {
+    return Promise.resolve(null);
+  }
+  if (window.mermaid && typeof window.mermaid.render === "function") {
+    return Promise.resolve(window.mermaid);
+  }
+  if (!window.location || !/^https?:$/i.test(window.location.protocol)) {
+    return Promise.resolve(null);
+  }
+  if (mermaidLoadPromise) return mermaidLoadPromise;
+  mermaidLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = MERMAID_SCRIPT_URL;
+    script.async = true;
+    script.addEventListener("load", () => {
+      if (window.mermaid && typeof window.mermaid.render === "function") {
+        resolve(window.mermaid);
+      } else {
+        mermaidLoadPromise = null;
+        reject(new Error("Mermaid library did not initialize."));
+      }
+    }, { once: true });
+    script.addEventListener("error", () => {
+      mermaidLoadPromise = null;
+      reject(new Error("Could not load the Mermaid diagram library."));
+    }, { once: true });
+    (document.head || document.documentElement).appendChild(script);
+  });
+  return mermaidLoadPromise;
+}
+
+function cacheMermaidSvg(key, svg) {
+  if (MERMAID_SVG_CACHE.has(key)) MERMAID_SVG_CACHE.delete(key);
+  MERMAID_SVG_CACHE.set(key, svg);
+  while (MERMAID_SVG_CACHE.size > MERMAID_SVG_CACHE_MAX) {
+    MERMAID_SVG_CACHE.delete(MERMAID_SVG_CACHE.keys().next().value);
+  }
+}
+
+function createMermaidFigure(source, theme, svg) {
+  const figure = document.createElement("div");
+  figure.className = "mt-mermaid";
+  figure.setAttribute("data-mt-mermaid-theme", theme);
+  figure.setAttribute("data-mt-mermaid-source", source);
+  figure.innerHTML = svg;
+  return figure;
+}
+
+function setMermaidError(target, message) {
+  if (!target || !target.parentNode) return;
+  const next = target.nextElementSibling;
+  const existing = next && next.classList && next.classList.contains("mt-mermaid-error") ? next : null;
+  if (!message) {
+    if (existing) existing.remove();
+    return;
+  }
+  const note = existing || document.createElement("p");
+  note.className = "mt-mermaid-error";
+  note.setAttribute("role", "status");
+  note.textContent = message;
+  if (!existing) target.insertAdjacentElement("afterend", note);
+}
+
+function renderMermaidBlocks(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return Promise.resolve();
+  const theme = currentMermaidTheme();
+  const pending = [];
+
+  // Re-render already-rendered diagrams if the active theme changed.
+  root.querySelectorAll(".mt-mermaid[data-mt-mermaid-source]").forEach(el => {
+    if (el.getAttribute("data-mt-mermaid-theme") === theme) return;
+    const source = el.getAttribute("data-mt-mermaid-source") || "";
+    if (!source.trim()) return;
+    const cacheKey = theme + "\0" + source;
+    if (MERMAID_SVG_CACHE.has(cacheKey)) {
+      el.replaceWith(createMermaidFigure(source, theme, MERMAID_SVG_CACHE.get(cacheKey)));
+    } else {
+      pending.push({ target: el, source, cacheKey });
+    }
+  });
+
+  // Render newly inserted ```mermaid fenced code blocks.
+  root.querySelectorAll("pre > code.language-mermaid").forEach(code => {
+    const pre = code.parentElement;
+    if (!pre || pre.getAttribute("data-mt-mermaid-rendering") === theme) return;
+    const source = (code.textContent || "").trim();
+    if (!source) return;
+    const cacheKey = theme + "\0" + source;
+    if (MERMAID_SVG_CACHE.has(cacheKey)) {
+      setMermaidError(pre, "");
+      pre.replaceWith(createMermaidFigure(source, theme, MERMAID_SVG_CACHE.get(cacheKey)));
+    } else {
+      pre.setAttribute("data-mt-mermaid-rendering", theme);
+      pending.push({ target: pre, source, cacheKey });
+    }
+  });
+
+  if (!pending.length) return Promise.resolve();
+
+  return loadMermaidLibrary().then(async mermaid => {
+    if (!mermaid) {
+      pending.forEach(item => item.target.removeAttribute("data-mt-mermaid-rendering"));
+      return;
+    }
+    if (mermaidInitializedTheme !== theme) {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        suppressErrorRendering: true,
+        theme,
+      });
+      mermaidInitializedTheme = theme;
+    }
+    for (const item of pending) {
+      if (!item.target.isConnected) continue;
+      if (MERMAID_SVG_CACHE.has(item.cacheKey)) {
+        setMermaidError(item.target, "");
+        item.target.replaceWith(createMermaidFigure(item.source, theme, MERMAID_SVG_CACHE.get(item.cacheKey)));
+        continue;
+      }
+      const renderId = "mt-mermaid-" + (++mermaidRenderCounter);
+      try {
+        const result = await mermaid.render(renderId, item.source);
+        const svg = typeof result === "string" ? result : (result && result.svg) || "";
+        if (!svg) throw new Error("Empty diagram output.");
+        cacheMermaidSvg(item.cacheKey, svg);
+        if (!item.target.isConnected) continue;
+        setMermaidError(item.target, "");
+        item.target.replaceWith(createMermaidFigure(item.source, theme, svg));
+      } catch (error) {
+        if (typeof document !== "undefined") {
+          for (const strayId of [renderId, "d" + renderId]) {
+            const stray = document.getElementById(strayId);
+            if (stray && stray.parentNode === document.body) stray.remove();
+          }
+        }
+        if (item.target.isConnected) {
+          item.target.removeAttribute("data-mt-mermaid-rendering");
+          const detail = error && error.message ? String(error.message).split("\n")[0] : "invalid syntax";
+          setMermaidError(item.target, "Diagram could not be rendered: " + detail);
+        }
+      }
+    }
+  }).catch(() => {
+    pending.forEach(item => {
+      if (item.target.isConnected) item.target.removeAttribute("data-mt-mermaid-rendering");
+    });
+  });
+}
+
 function renderPreview(task, el) {
   if (!hasMarkdownLibs()) return;
   const source = referenceSource(task, "body");

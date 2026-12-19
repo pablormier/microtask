@@ -175,6 +175,7 @@
                       <div class="mt-preview mt-content-preview mt-zen-preview"
                            x-show="contentEditor.zen ? (contentEditor.zenView === 'split' || contentEditor.zenView === 'preview') : contentEditor.tab === 'preview'"
                            x-html="contentEditor.zen ? contentEditor.previewHtml : (contentEditor.tab === 'preview' ? contentEditor.preview(contentContext()) : '')"
+                           x-effect="const visible = contentEditor.zen ? (contentEditor.zenView === 'split' || contentEditor.zenView === 'preview') : contentEditor.tab === 'preview'; contentEditor.previewHtml; contentEditor.text; resolvedTheme; if (visible && typeof renderMermaidBlocks === 'function') $nextTick(() => renderMermaidBlocks($el))"
                            @click="openReference($event)" @mouseover="onReferenceHover($event)" @mouseout="onReferenceLeave($event)" @focusin="onReferenceHover($event)" @focusout="onReferenceLeave($event)"></div>
                     </div>
                     <div class="mt-composer-recovery-warning" role="status" x-show="contentEditor.unsavedOffer">
@@ -192,7 +193,9 @@
                     </footer>
                   </div>
                 </template>
-                <div class="mt-preview" x-show="!contentEditor.open" x-ref="preview" x-html="previewHtml" @click="openReference($event); toggleTaskCheckbox($event)" @mouseover="onReferenceHover($event)" @mouseout="onReferenceLeave($event)" @focusin="onReferenceHover($event)" @focusout="onReferenceLeave($event)"></div>
+                <div class="mt-preview" x-show="!contentEditor.open" x-ref="preview" x-html="previewHtml"
+                     x-effect="previewHtml; resolvedTheme; if (!contentEditor.open && typeof renderMermaidBlocks === 'function') $nextTick(() => renderMermaidBlocks($el))"
+                     @click="openReference($event); toggleTaskCheckbox($event)" @mouseover="onReferenceHover($event)" @mouseout="onReferenceLeave($event)" @focusin="onReferenceHover($event)" @focusout="onReferenceLeave($event)"></div>
                 <template x-for="field in textPropertyFields()" :key="field.key">
                   <section class="mt-text-property" :class="{ 'is-next-action': field.key === 'next_action' }" x-show="!contentEditor.open" :aria-label="field.label">
                     <header class="mt-text-property-header">
@@ -202,6 +205,7 @@
                               :aria-label="(field.value ? 'Edit ' : 'Add ') + field.label.toLowerCase()" x-text="field.value ? 'Edit' : 'Add'"></button>
                     </header>
                     <div class="mt-preview mt-property-markdown" x-show="field.value && textPropertyEditing !== field.key" x-html="field.html"
+                         x-effect="field.html; resolvedTheme; if (field.value && textPropertyEditing !== field.key && typeof renderMermaidBlocks === 'function') $nextTick(() => renderMermaidBlocks($el))"
                          @click="openReference($event)" @mouseover="onReferenceHover($event)" @mouseout="onReferenceLeave($event)" @focusin="onReferenceHover($event)" @focusout="onReferenceLeave($event)"></div>
                     <p class="mt-text-property-empty" x-show="!field.value && textPropertyEditing !== field.key" x-text="field.empty"></p>
                     <template x-if="textPropertyEditing === field.key">
@@ -263,6 +267,7 @@
                                 </div>
                                 <template x-if="commentEditingIndex !== entry.index">
                                   <div class="mt-comment-body" x-html="entry.bodyHtml"
+                                       x-effect="entry.bodyHtml; resolvedTheme; if (typeof renderMermaidBlocks === 'function') $nextTick(() => renderMermaidBlocks($el))"
                                        @click="openReference($event)" @mouseover="onReferenceHover($event)" @mouseout="onReferenceLeave($event)"
                                        @focusin="onReferenceHover($event)" @focusout="onReferenceLeave($event)"></div>
                                 </template>

@@ -68,6 +68,7 @@ function taskBoard() {
     textSize: "medium",
     emptyColumns: "collapse",
     theme: "system",
+    resolvedTheme: "light",
     columnIndex: 0,
     ...createFilterController(),
     ...createDraftCoordinator(),
@@ -381,7 +382,8 @@ function taskBoard() {
       if (this.theme === "system") {
         try { dark = window.matchMedia("(prefers-color-scheme: dark)").matches; } catch (_) {}
       }
-      document.documentElement.dataset.theme = dark ? "dark" : "light";
+      this.resolvedTheme = dark ? "dark" : "light";
+      document.documentElement.dataset.theme = this.resolvedTheme;
     },
 
     setTextSize(size) {

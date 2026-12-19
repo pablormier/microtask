@@ -464,6 +464,30 @@ button.mt-button.mt-button-quiet.mt-comment-delete-btn:enabled:focus-visible {
   padding-block: 0.25em;
   scrollbar-width: thin;
 }
+.mt-preview .mt-mermaid,
+.mt-comment-body .mt-mermaid {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 12px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius-sm, 6px);
+  background: var(--mt-surface-subtle, var(--mt-surface));
+  scrollbar-width: thin;
+}
+.mt-preview .mt-mermaid svg,
+.mt-comment-body .mt-mermaid svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  height: auto;
+}
+.mt-preview .mt-mermaid-error,
+.mt-comment-body .mt-mermaid-error {
+  margin: -6px 0 12px;
+  color: var(--mt-danger, #c62828);
+  font-size: var(--mt-font-size-xs);
+}
 .mt-preview img {
   display: block;
   max-width: 100%;

@@ -52,6 +52,11 @@ LIBRARIES = {
         # fallbacks that no supported browser requests.
         "css_fonts": "dist/katex.min.css",
     },
+    "mermaid": {
+        "package": "mermaid", "version": "13.0.0", "license": "MIT",
+        "license_file": "LICENSE",
+        "files": ["dist/mermaid.min.js"],
+    },
 }
 
 

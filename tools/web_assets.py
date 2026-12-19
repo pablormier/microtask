@@ -18,6 +18,7 @@ DOMPURIFY_JS = VENDOR_URL + "dompurify/dist/purify.min.js"
 KATEX_CSS = VENDOR_URL + "katex/dist/katex.min.css"
 KATEX_JS = VENDOR_URL + "katex/dist/katex.min.js"
 KATEX_AUTO_RENDER_JS = VENDOR_URL + "katex/dist/contrib/auto-render.min.js"
+MERMAID_JS = VENDOR_URL + "mermaid/dist/mermaid.min.js"
 
 VENDOR_CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",

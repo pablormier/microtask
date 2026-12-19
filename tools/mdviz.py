@@ -26,6 +26,7 @@ import web_assets  # noqa: E402
 
 VENDOR_DIR = web_assets.WEB_DIR / "vendor"
 FONT_FACE_SRC = re.compile(r'src:url\(fonts/([^)]+\.woff2)\) format\("woff2"\)[^;}]*')
+MERMAID_FENCE_RE = re.compile(r"(?:^|\n)[ \t]*(?:`{3,}|~{3,})[ \t]*mermaid(?:\s|$)", re.IGNORECASE)
 
 
 def vendor_text(url_path: str) -> str:
@@ -68,7 +69,7 @@ HTML_TEMPLATE = """<!doctype html>
   <script nonce="{nonce}">{marked_js}</script>
   <script nonce="{nonce}">{dompurify_js}</script>
   <script nonce="{nonce}">{katex_js}</script>
-  <script nonce="{nonce}">{katex_auto_render_js}</script>
+  <script nonce="{nonce}">{katex_auto_render_js}</script>{mermaid_script}
   <style>
     :root {{ color-scheme: light dark; }}
     body {{
@@ -96,6 +97,9 @@ HTML_TEMPLATE = """<!doctype html>
     blockquote {{ margin-left: 0; padding-left: 1em; border-left: 4px solid color-mix(in srgb, CanvasText 22%, transparent); color: color-mix(in srgb, CanvasText 72%, transparent); }}
     table {{ display: block; max-width: 100%; overflow-x: auto; width: 100%; margin: 1em 0; border-spacing: 0; border-collapse: collapse; }}
     .katex-display {{ max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: 0.25em; scrollbar-width: thin; }}
+    .mt-mermaid {{ max-width: 100%; overflow-x: auto; margin: 12px 0; padding: 14px 16px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius: 6px; background: color-mix(in srgb, CanvasText 4%, transparent); scrollbar-width: thin; }}
+    .mt-mermaid svg {{ display: block; margin: 0 auto; max-width: 100%; height: auto; }}
+    .mt-mermaid-error {{ margin: -6px 0 12px; color: #c62828; font-size: .85em; }}
     th, td {{ padding: 6px 12px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }}
     th {{ background: color-mix(in srgb, CanvasText 7%, transparent); }}
     img {{ max-width: 100%; }}
@@ -121,7 +125,18 @@ HTML_TEMPLATE = """<!doctype html>
           throw new Error("Preview libraries could not be loaded. Reload the preview or reinstall microtask.");
         }}
         renderPreview(card, root);
-        renderPropertyPanels(card, document.getElementById("activity"));
+        const activity = document.getElementById("activity");
+        renderPropertyPanels(card, activity);
+        const refreshMermaid = () => {{
+          if (typeof renderMermaidBlocks === "function") {{
+            renderMermaidBlocks(root);
+            renderMermaidBlocks(activity);
+          }}
+        }};
+        refreshMermaid();
+        try {{
+          window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refreshMermaid);
+        }} catch (_) {{}}
       }} catch (error) {{
         root.replaceChildren();
         const message = document.createElement("pre");
@@ -166,6 +181,20 @@ def default_output_path(source: Path) -> Path:
     return folder / f"{name}-{digest}.mdviz.html"
 
 
+def has_mermaid_block(card: dict[str, object]) -> bool:
+    texts: list[str] = []
+    for field in ("body", "next_action", "processing_instructions"):
+        value = card.get(field)
+        if isinstance(value, str):
+            texts.append(value)
+    comments = card.get("comments")
+    if isinstance(comments, list):
+        for entry in comments:
+            if isinstance(entry, dict) and isinstance(entry.get("text"), str):
+                texts.append(entry["text"])
+    return any(MERMAID_FENCE_RE.search(text) for text in texts)
+
+
 def build_html(source: Path, text: str) -> str:
     header, body = card_format.parse_frontmatter(text)
     properties = card_format.parse_yaml(header) if header is not None else {}
@@ -179,6 +208,10 @@ def build_html(source: Path, text: str) -> str:
                      ("kind", "next_action", "processing_instructions", "comments", "time_entries") if field in properties})
     nonce = secrets.token_urlsafe(18)
     title = str(properties.get("title") or source.name)
+    mermaid_script = (
+        f'\n  <script nonce="{nonce}">{inline_script(vendor_text(web_assets.MERMAID_JS))}</script>'
+        if has_mermaid_block(card) else ""
+    )
     return HTML_TEMPLATE.format(
         nonce=nonce, base_uri=html.escape(base_uri, quote=True), title=html.escape(title),
         heading="<h1>" + html.escape(title) + "</h1>" if is_card else "",
@@ -190,6 +223,7 @@ def build_html(source: Path, text: str) -> str:
         katex_css=katex_css_with_fonts(),
         katex_js=inline_script(vendor_text(web_assets.KATEX_JS)),
         katex_auto_render_js=inline_script(vendor_text(web_assets.KATEX_AUTO_RENDER_JS)),
+        mermaid_script=mermaid_script,
     )
 
 

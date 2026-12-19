@@ -84,6 +84,18 @@
         "katex/dist/katex.min.js": "9f45307c5794ed247a0d095f3a62e52ef2215a67b2327203a7fd919959ae79d1"
       },
       "vendored_changes": []
+    },
+    "mermaid": {
+      "package": "mermaid",
+      "version": "13.0.0",
+      "url": "https://registry.npmjs.org/mermaid/-/mermaid-13.0.0.tgz",
+      "integrity": "sha512-0Uk8PJOpT+swi1Pl+tuja0rpeBFNpC8KXNQwFqyBvggxR3ywmM6fA4JJDSJCTjFvPHSjlly7dsuedjHZR4GGIQ==",
+      "license": "MIT",
+      "files": {
+        "mermaid/LICENSE": "15df3015b013b1cf80d70fcc108c59d5acb281dac7571379dc45c4e4e5be4aaf",
+        "mermaid/dist/mermaid.min.js": "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5"
+      },
+      "vendored_changes": []
     }
   }
 }

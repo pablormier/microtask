@@ -241,7 +241,14 @@ print(json.dumps({'body': payload['body'], 'hash': payload['content_hash'], 'exp
         manifest = json.loads((vendor / "VENDOR.json").read_text(encoding="utf-8"))
         self.assertEqual(
             {name: lib["version"] for name, lib in manifest["libraries"].items()},
-            {"pico": "2.1.1", "alpinejs": "3.15.12", "marked": "15.0.12", "dompurify": "3.2.6", "katex": "0.16.10"},
+            {
+                "pico": "2.1.1",
+                "alpinejs": "3.15.12",
+                "marked": "15.0.12",
+                "dompurify": "3.2.6",
+                "katex": "0.16.10",
+                "mermaid": "13.0.0",
+            },
         )
         listed = set()
         for name, library in manifest["libraries"].items():
@@ -1863,6 +1870,18 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
         self.assertIn("renderMathInElement", rendered)
         self.assertIn(".mt-preview .katex-display", rendered)
         self.assertIn("overflow-x: auto;", rendered)
+
+    def test_mermaid_lazy_loading_and_preview_hooks(self) -> None:
+        self.render_dashboard()
+        rendered = self.output.read_text(encoding="utf-8")
+        self.assertIn('const MERMAID_SCRIPT_URL = "/vendor/mermaid/dist/mermaid.min.js";', rendered)
+        self.assertNotIn('<script defer src="/vendor/mermaid/', rendered)
+        self.assertIn("function renderMermaidBlocks(root)", rendered)
+        self.assertIn('securityLevel: "strict"', rendered)
+        self.assertIn("suppressErrorRendering: true", rendered)
+        self.assertIn(".mt-preview .mt-mermaid", rendered)
+        self.assertGreaterEqual(rendered.count("renderMermaidBlocks($el)"), 5)
+        self.assertIsNotNone(taskweb.vendor_file("/vendor/mermaid/dist/mermaid.min.js"))
 
     def test_base_uri_and_renderer_hooks_present(self) -> None:
         self.render_dashboard()
