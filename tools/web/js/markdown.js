@@ -178,18 +178,14 @@ function hasMarkdownLibs() {
   return typeof window !== "undefined" && Boolean(window.marked && window.DOMPurify);
 }
 
-const MERMAID_SCRIPT_URL = "/vendor/mermaid/dist/mermaid.min.js";
-const MERMAID_SVG_CACHE = new Map();
-const MERMAID_SVG_CACHE_MAX = 100;
-let mermaidLoadPromise = null;
-let mermaidRenderCounter = 0;
-let mermaidInitializedTheme = "";
+const DIAGRAM_SVG_CACHE_MAX = 100;
+const VENDOR_SCRIPT_PROMISES = new Map();
 
-function currentMermaidTheme() {
+function currentDiagramTheme() {
   if (typeof document !== "undefined" && document.documentElement) {
     const explicit = document.documentElement.dataset && document.documentElement.dataset.theme;
     if (explicit === "dark") return "dark";
-    if (explicit === "light") return "default";
+    if (explicit === "light") return "light";
   }
   try {
     if (typeof window !== "undefined" && typeof window.matchMedia === "function" &&
@@ -197,47 +193,76 @@ function currentMermaidTheme() {
       return "dark";
     }
   } catch (_) {}
-  return "default";
+  return "light";
 }
 
-function loadMermaidLibrary() {
+function loadVendorScript(url, getGlobal, label) {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return Promise.resolve(null);
   }
-  if (window.mermaid && typeof window.mermaid.render === "function") {
-    return Promise.resolve(window.mermaid);
-  }
+  const existing = getGlobal();
+  if (existing) return Promise.resolve(existing);
   if (!window.location || !/^https?:$/i.test(window.location.protocol)) {
     return Promise.resolve(null);
   }
-  if (mermaidLoadPromise) return mermaidLoadPromise;
-  mermaidLoadPromise = new Promise((resolve, reject) => {
+  if (VENDOR_SCRIPT_PROMISES.has(url)) return VENDOR_SCRIPT_PROMISES.get(url);
+  const promise = new Promise((resolve, reject) => {
     const script = document.createElement("script");
-    script.src = MERMAID_SCRIPT_URL;
+    script.src = url;
     script.async = true;
     script.addEventListener("load", () => {
-      if (window.mermaid && typeof window.mermaid.render === "function") {
-        resolve(window.mermaid);
+      const loaded = getGlobal();
+      if (loaded) {
+        resolve(loaded);
       } else {
-        mermaidLoadPromise = null;
-        reject(new Error("Mermaid library did not initialize."));
+        VENDOR_SCRIPT_PROMISES.delete(url);
+        reject(new Error(label + " library did not initialize."));
       }
     }, { once: true });
     script.addEventListener("error", () => {
-      mermaidLoadPromise = null;
-      reject(new Error("Could not load the Mermaid diagram library."));
+      VENDOR_SCRIPT_PROMISES.delete(url);
+      reject(new Error("Could not load the " + label + " diagram library."));
     }, { once: true });
     (document.head || document.documentElement).appendChild(script);
   });
-  return mermaidLoadPromise;
+  VENDOR_SCRIPT_PROMISES.set(url, promise);
+  return promise;
 }
 
-function cacheMermaidSvg(key, svg) {
-  if (MERMAID_SVG_CACHE.has(key)) MERMAID_SVG_CACHE.delete(key);
-  MERMAID_SVG_CACHE.set(key, svg);
-  while (MERMAID_SVG_CACHE.size > MERMAID_SVG_CACHE_MAX) {
-    MERMAID_SVG_CACHE.delete(MERMAID_SVG_CACHE.keys().next().value);
+function cacheDiagramSvg(cache, key, svg) {
+  if (cache.has(key)) cache.delete(key);
+  cache.set(key, svg);
+  while (cache.size > DIAGRAM_SVG_CACHE_MAX) {
+    cache.delete(cache.keys().next().value);
   }
+}
+
+function setDiagramError(target, className, message) {
+  if (!target || !target.parentNode) return;
+  const next = target.nextElementSibling;
+  const existing = next && next.classList && next.classList.contains(className) ? next : null;
+  if (!message) {
+    if (existing) existing.remove();
+    return;
+  }
+  const note = existing || document.createElement("p");
+  note.className = className;
+  note.setAttribute("role", "status");
+  note.textContent = message;
+  if (!existing) target.insertAdjacentElement("afterend", note);
+}
+
+const MERMAID_SCRIPT_URL = "/vendor/mermaid/dist/mermaid.min.js";
+const MERMAID_SVG_CACHE = new Map();
+let mermaidRenderCounter = 0;
+let mermaidInitializedTheme = "";
+
+function loadMermaidLibrary() {
+  return loadVendorScript(
+    MERMAID_SCRIPT_URL,
+    () => (window.mermaid && typeof window.mermaid.render === "function" ? window.mermaid : null),
+    "Mermaid",
+  );
 }
 
 function createMermaidFigure(source, theme, svg) {
@@ -249,24 +274,9 @@ function createMermaidFigure(source, theme, svg) {
   return figure;
 }
 
-function setMermaidError(target, message) {
-  if (!target || !target.parentNode) return;
-  const next = target.nextElementSibling;
-  const existing = next && next.classList && next.classList.contains("mt-mermaid-error") ? next : null;
-  if (!message) {
-    if (existing) existing.remove();
-    return;
-  }
-  const note = existing || document.createElement("p");
-  note.className = "mt-mermaid-error";
-  note.setAttribute("role", "status");
-  note.textContent = message;
-  if (!existing) target.insertAdjacentElement("afterend", note);
-}
-
 function renderMermaidBlocks(root) {
   if (!root || typeof root.querySelectorAll !== "function") return Promise.resolve();
-  const theme = currentMermaidTheme();
+  const theme = currentDiagramTheme() === "dark" ? "dark" : "default";
   const pending = [];
 
   // Re-render already-rendered diagrams if the active theme changed.
@@ -290,7 +300,7 @@ function renderMermaidBlocks(root) {
     if (!source) return;
     const cacheKey = theme + "\0" + source;
     if (MERMAID_SVG_CACHE.has(cacheKey)) {
-      setMermaidError(pre, "");
+      setDiagramError(pre, "mt-mermaid-error", "");
       pre.replaceWith(createMermaidFigure(source, theme, MERMAID_SVG_CACHE.get(cacheKey)));
     } else {
       pre.setAttribute("data-mt-mermaid-rendering", theme);
@@ -317,7 +327,7 @@ function renderMermaidBlocks(root) {
     for (const item of pending) {
       if (!item.target.isConnected) continue;
       if (MERMAID_SVG_CACHE.has(item.cacheKey)) {
-        setMermaidError(item.target, "");
+        setDiagramError(item.target, "mt-mermaid-error", "");
         item.target.replaceWith(createMermaidFigure(item.source, theme, MERMAID_SVG_CACHE.get(item.cacheKey)));
         continue;
       }
@@ -326,9 +336,9 @@ function renderMermaidBlocks(root) {
         const result = await mermaid.render(renderId, item.source);
         const svg = typeof result === "string" ? result : (result && result.svg) || "";
         if (!svg) throw new Error("Empty diagram output.");
-        cacheMermaidSvg(item.cacheKey, svg);
+        cacheDiagramSvg(MERMAID_SVG_CACHE, item.cacheKey, svg);
         if (!item.target.isConnected) continue;
-        setMermaidError(item.target, "");
+        setDiagramError(item.target, "mt-mermaid-error", "");
         item.target.replaceWith(createMermaidFigure(item.source, theme, svg));
       } catch (error) {
         if (typeof document !== "undefined") {
@@ -340,7 +350,7 @@ function renderMermaidBlocks(root) {
         if (item.target.isConnected) {
           item.target.removeAttribute("data-mt-mermaid-rendering");
           const detail = error && error.message ? String(error.message).split("\n")[0] : "invalid syntax";
-          setMermaidError(item.target, "Diagram could not be rendered: " + detail);
+          setDiagramError(item.target, "mt-mermaid-error", "Diagram could not be rendered: " + detail);
         }
       }
     }
@@ -349,6 +359,159 @@ function renderMermaidBlocks(root) {
       if (item.target.isConnected) item.target.removeAttribute("data-mt-mermaid-rendering");
     });
   });
+}
+
+const VIZ_SCRIPT_URL = "/vendor/viz/dist/viz-global.js";
+const DOT_SVG_CACHE = new Map();
+const DOT_LANGUAGE_ENGINES = {
+  dot: "dot",
+  graphviz: "dot",
+  neato: "neato",
+  fdp: "fdp",
+  sfdp: "sfdp",
+  circo: "circo",
+  twopi: "twopi",
+};
+let vizInstancePromise = null;
+
+function dotThemeAttributes(theme) {
+  if (theme === "dark") {
+    return {
+      graphAttributes: { bgcolor: "transparent", color: "#9ba4b4", fontcolor: "#e6e9ef", fontname: "sans-serif" },
+      nodeAttributes: { color: "#9ba4b4", fontcolor: "#e6e9ef", fontname: "sans-serif" },
+      edgeAttributes: { color: "#9ba4b4", fontcolor: "#e6e9ef", fontname: "sans-serif" },
+    };
+  }
+  return {
+    graphAttributes: { bgcolor: "transparent", color: "#475569", fontcolor: "#1b2230", fontname: "sans-serif" },
+    nodeAttributes: { color: "#475569", fontcolor: "#1b2230", fontname: "sans-serif" },
+    edgeAttributes: { color: "#5d6779", fontcolor: "#1b2230", fontname: "sans-serif" },
+  };
+}
+
+function dotEngineForCodeElement(code) {
+  if (!code || !code.classList) return null;
+  for (const cls of code.classList) {
+    const match = /^language-([a-z0-9_-]+)$/i.exec(cls);
+    if (!match) continue;
+    const engine = DOT_LANGUAGE_ENGINES[match[1].toLowerCase()];
+    if (engine) return engine;
+  }
+  return null;
+}
+
+function loadVizInstance() {
+  if (vizInstancePromise) return vizInstancePromise;
+  vizInstancePromise = loadVendorScript(
+    VIZ_SCRIPT_URL,
+    () => (window.Viz && typeof window.Viz.instance === "function" ? window.Viz : null),
+    "Graphviz",
+  ).then(Viz => {
+    if (!Viz) {
+      vizInstancePromise = null;
+      return null;
+    }
+    return Viz.instance();
+  }).catch(error => {
+    vizInstancePromise = null;
+    throw error;
+  });
+  return vizInstancePromise;
+}
+
+function createDotFigure(source, engine, theme, svg) {
+  const figure = document.createElement("div");
+  figure.className = "mt-dot";
+  figure.setAttribute("data-mt-dot-theme", theme);
+  figure.setAttribute("data-mt-dot-engine", engine);
+  figure.setAttribute("data-mt-dot-source", source);
+  figure.innerHTML = svg;
+  return figure;
+}
+
+function renderDotBlocks(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return Promise.resolve();
+  const theme = currentDiagramTheme();
+  const pending = [];
+
+  // Re-render already-rendered diagrams if the active theme changed.
+  root.querySelectorAll(".mt-dot[data-mt-dot-source]").forEach(el => {
+    if (el.getAttribute("data-mt-dot-theme") === theme) return;
+    const source = el.getAttribute("data-mt-dot-source") || "";
+    const engine = el.getAttribute("data-mt-dot-engine") || "dot";
+    if (!source.trim()) return;
+    const cacheKey = theme + "\0" + engine + "\0" + source;
+    if (DOT_SVG_CACHE.has(cacheKey)) {
+      el.replaceWith(createDotFigure(source, engine, theme, DOT_SVG_CACHE.get(cacheKey)));
+    } else {
+      pending.push({ target: el, source, engine, cacheKey });
+    }
+  });
+
+  // Render newly inserted ```dot / ```graphviz fenced code blocks.
+  root.querySelectorAll('pre > code[class*="language-"]').forEach(code => {
+    const engine = dotEngineForCodeElement(code);
+    if (!engine) return;
+    const pre = code.parentElement;
+    if (!pre || pre.getAttribute("data-mt-dot-rendering") === theme) return;
+    const source = (code.textContent || "").trim();
+    if (!source) return;
+    const cacheKey = theme + "\0" + engine + "\0" + source;
+    if (DOT_SVG_CACHE.has(cacheKey)) {
+      setDiagramError(pre, "mt-dot-error", "");
+      pre.replaceWith(createDotFigure(source, engine, theme, DOT_SVG_CACHE.get(cacheKey)));
+    } else {
+      pre.setAttribute("data-mt-dot-rendering", theme);
+      pending.push({ target: pre, source, engine, cacheKey });
+    }
+  });
+
+  if (!pending.length) return Promise.resolve();
+
+  return loadVizInstance().then(viz => {
+    if (!viz) {
+      pending.forEach(item => item.target.removeAttribute("data-mt-dot-rendering"));
+      return;
+    }
+    const themeAttrs = dotThemeAttributes(theme);
+    for (const item of pending) {
+      if (!item.target.isConnected) continue;
+      if (DOT_SVG_CACHE.has(item.cacheKey)) {
+        setDiagramError(item.target, "mt-dot-error", "");
+        item.target.replaceWith(createDotFigure(item.source, item.engine, theme, DOT_SVG_CACHE.get(item.cacheKey)));
+        continue;
+      }
+      try {
+        const rawSvg = viz.renderString(item.source, {
+          format: "svg",
+          engine: item.engine,
+          ...themeAttrs,
+        });
+        const svg = typeof window !== "undefined" && window.DOMPurify
+          ? window.DOMPurify.sanitize(rawSvg, { USE_PROFILES: { svg: true, svgFilters: true } })
+          : rawSvg;
+        if (!svg || !svg.includes("<svg")) throw new Error("Empty diagram output.");
+        cacheDiagramSvg(DOT_SVG_CACHE, item.cacheKey, svg);
+        if (!item.target.isConnected) continue;
+        setDiagramError(item.target, "mt-dot-error", "");
+        item.target.replaceWith(createDotFigure(item.source, item.engine, theme, svg));
+      } catch (error) {
+        if (item.target.isConnected) {
+          item.target.removeAttribute("data-mt-dot-rendering");
+          const detail = error && error.message ? String(error.message).split("\n")[0] : "invalid syntax";
+          setDiagramError(item.target, "mt-dot-error", "Diagram could not be rendered: " + detail);
+        }
+      }
+    }
+  }).catch(() => {
+    pending.forEach(item => {
+      if (item.target.isConnected) item.target.removeAttribute("data-mt-dot-rendering");
+    });
+  });
+}
+
+function renderDiagramBlocks(root) {
+  return Promise.all([renderMermaidBlocks(root), renderDotBlocks(root)]);
 }
 
 function renderPreview(task, el) {

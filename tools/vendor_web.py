@@ -57,6 +57,13 @@ LIBRARIES = {
         "license_file": "LICENSE",
         "files": ["dist/mermaid.min.js"],
     },
+    "viz": {
+        "package": "@viz-js/viz", "version": "3.32.0", "license": "MIT",
+        "files": ["dist/viz-global.js"],
+        # The npm package ships no license file; use the one tagged in the upstream repository.
+        "license_url": "https://raw.githubusercontent.com/mdaines/viz-js/release-viz-3.32.0/LICENSE",
+        "license_sha256": "f1fb91bf7cbcb42b2af56949e4fa909e1979d5b57c2826cabacdb4b631457720",
+    },
 }
 
 

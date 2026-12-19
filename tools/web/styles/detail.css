@@ -465,7 +465,9 @@ button.mt-button.mt-button-quiet.mt-comment-delete-btn:enabled:focus-visible {
   scrollbar-width: thin;
 }
 .mt-preview .mt-mermaid,
-.mt-comment-body .mt-mermaid {
+.mt-comment-body .mt-mermaid,
+.mt-preview .mt-dot,
+.mt-comment-body .mt-dot {
   max-width: 100%;
   overflow-x: auto;
   margin: 12px 0;
@@ -476,14 +478,18 @@ button.mt-button.mt-button-quiet.mt-comment-delete-btn:enabled:focus-visible {
   scrollbar-width: thin;
 }
 .mt-preview .mt-mermaid svg,
-.mt-comment-body .mt-mermaid svg {
+.mt-comment-body .mt-mermaid svg,
+.mt-preview .mt-dot svg,
+.mt-comment-body .mt-dot svg {
   display: block;
   margin: 0 auto;
   max-width: 100%;
   height: auto;
 }
 .mt-preview .mt-mermaid-error,
-.mt-comment-body .mt-mermaid-error {
+.mt-comment-body .mt-mermaid-error,
+.mt-preview .mt-dot-error,
+.mt-comment-body .mt-dot-error {
   margin: -6px 0 12px;
   color: var(--mt-danger, #c62828);
   font-size: var(--mt-font-size-xs);

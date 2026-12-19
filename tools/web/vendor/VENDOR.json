@@ -96,6 +96,19 @@
         "mermaid/dist/mermaid.min.js": "bf855332d909c8a5ec994c173e012110dea009ff1fc5d562cd736a76d4971bc5"
       },
       "vendored_changes": []
+    },
+    "viz": {
+      "package": "@viz-js/viz",
+      "version": "3.32.0",
+      "url": "https://registry.npmjs.org/@viz-js/viz/-/viz-3.32.0.tgz",
+      "integrity": "sha512-4x3oFIx35qrAi96E1/Z9+4oUEa5aUYvKrQALlRHVx7f7RxPtkOCEyI3XP/DfgPn1wDlvkgUDAb8PJHurDI2Dtw==",
+      "license": "MIT",
+      "license_file_source": "https://raw.githubusercontent.com/mdaines/viz-js/release-viz-3.32.0/LICENSE",
+      "files": {
+        "viz/LICENSE": "f1fb91bf7cbcb42b2af56949e4fa909e1979d5b57c2826cabacdb4b631457720",
+        "viz/dist/viz-global.js": "b38fbaae1712eb5bf52e3e34da8f85d0b8cedff55f81bd4e2905f8e1ec77eb96"
+      },
+      "vendored_changes": []
     }
   }
 }

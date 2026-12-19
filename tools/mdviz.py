@@ -27,6 +27,10 @@ import web_assets  # noqa: E402
 VENDOR_DIR = web_assets.WEB_DIR / "vendor"
 FONT_FACE_SRC = re.compile(r'src:url\(fonts/([^)]+\.woff2)\) format\("woff2"\)[^;}]*')
 MERMAID_FENCE_RE = re.compile(r"(?:^|\n)[ \t]*(?:`{3,}|~{3,})[ \t]*mermaid(?:\s|$)", re.IGNORECASE)
+DOT_FENCE_RE = re.compile(
+    r"(?:^|\n)[ \t]*(?:`{3,}|~{3,})[ \t]*(?:dot|graphviz|neato|fdp|sfdp|circo|twopi)(?:\s|$)",
+    re.IGNORECASE,
+)
 
 
 def vendor_text(url_path: str) -> str:
@@ -61,7 +65,7 @@ HTML_TEMPLATE = """<!doctype html>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; font-src data:; img-src file: data: https:; base-uri file:; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'nonce-{nonce}'{wasm_csp}; style-src 'unsafe-inline'; font-src data:; img-src file: data: https:; base-uri file:; object-src 'none'">
   <base href="{base_uri}">
   <title>{title}</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3CclipPath id='c'%3E%3Crect width='32' height='32' rx='7.5'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23c)'%3E%3Crect width='32' height='32' fill='%232563eb'/%3E%3Crect width='6.5' height='32' fill='%23172554'/%3E%3Crect x='6.5' width='1' height='32' fill='%2393c5fd' fill-opacity='0.35'/%3E%3C/g%3E%3Cpath fill='%23fff' d='M11.6 9.5L14.6 8.5V16.2C14.6 18.2 15.8 19.3 17.7 19.3C19.6 19.3 20.9 18.1 20.9 16V9.5L23.9 8.5V18.2C23.9 19 24.4 19.4 25.3 19.4L26.2 19.2V21.5C25.4 21.8 24.6 22 23.6 22C22 22 21.1 21.2 20.8 20C19.8 21.3 18.3 22 16.5 22C15.7 22 15.1 21.8 14.6 21.5V24.8L11.6 25.8V9.5Z'/%3E%3C/svg%3E">
@@ -69,7 +73,7 @@ HTML_TEMPLATE = """<!doctype html>
   <script nonce="{nonce}">{marked_js}</script>
   <script nonce="{nonce}">{dompurify_js}</script>
   <script nonce="{nonce}">{katex_js}</script>
-  <script nonce="{nonce}">{katex_auto_render_js}</script>{mermaid_script}
+  <script nonce="{nonce}">{katex_auto_render_js}</script>{mermaid_script}{viz_script}
   <style>
     :root {{ color-scheme: light dark; }}
     body {{
@@ -97,9 +101,9 @@ HTML_TEMPLATE = """<!doctype html>
     blockquote {{ margin-left: 0; padding-left: 1em; border-left: 4px solid color-mix(in srgb, CanvasText 22%, transparent); color: color-mix(in srgb, CanvasText 72%, transparent); }}
     table {{ display: block; max-width: 100%; overflow-x: auto; width: 100%; margin: 1em 0; border-spacing: 0; border-collapse: collapse; }}
     .katex-display {{ max-width: 100%; overflow-x: auto; overflow-y: hidden; padding-block: 0.25em; scrollbar-width: thin; }}
-    .mt-mermaid {{ max-width: 100%; overflow-x: auto; margin: 12px 0; padding: 14px 16px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius: 6px; background: color-mix(in srgb, CanvasText 4%, transparent); scrollbar-width: thin; }}
-    .mt-mermaid svg {{ display: block; margin: 0 auto; max-width: 100%; height: auto; }}
-    .mt-mermaid-error {{ margin: -6px 0 12px; color: #c62828; font-size: .85em; }}
+    .mt-mermaid, .mt-dot {{ max-width: 100%; overflow-x: auto; margin: 12px 0; padding: 14px 16px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); border-radius: 6px; background: color-mix(in srgb, CanvasText 4%, transparent); scrollbar-width: thin; }}
+    .mt-mermaid svg, .mt-dot svg {{ display: block; margin: 0 auto; max-width: 100%; height: auto; }}
+    .mt-mermaid-error, .mt-dot-error {{ margin: -6px 0 12px; color: #c62828; font-size: .85em; }}
     th, td {{ padding: 6px 12px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent); }}
     th {{ background: color-mix(in srgb, CanvasText 7%, transparent); }}
     img {{ max-width: 100%; }}
@@ -127,15 +131,15 @@ HTML_TEMPLATE = """<!doctype html>
         renderPreview(card, root);
         const activity = document.getElementById("activity");
         renderPropertyPanels(card, activity);
-        const refreshMermaid = () => {{
-          if (typeof renderMermaidBlocks === "function") {{
-            renderMermaidBlocks(root);
-            renderMermaidBlocks(activity);
+        const refreshDiagrams = () => {{
+          if (typeof renderDiagramBlocks === "function") {{
+            renderDiagramBlocks(root);
+            renderDiagramBlocks(activity);
           }}
         }};
-        refreshMermaid();
+        refreshDiagrams();
         try {{
-          window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refreshMermaid);
+          window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", refreshDiagrams);
         }} catch (_) {{}}
       }} catch (error) {{
         root.replaceChildren();
@@ -181,7 +185,7 @@ def default_output_path(source: Path) -> Path:
     return folder / f"{name}-{digest}.mdviz.html"
 
 
-def has_mermaid_block(card: dict[str, object]) -> bool:
+def _card_markdown_texts(card: dict[str, object]) -> list[str]:
     texts: list[str] = []
     for field in ("body", "next_action", "processing_instructions"):
         value = card.get(field)
@@ -192,7 +196,15 @@ def has_mermaid_block(card: dict[str, object]) -> bool:
         for entry in comments:
             if isinstance(entry, dict) and isinstance(entry.get("text"), str):
                 texts.append(entry["text"])
-    return any(MERMAID_FENCE_RE.search(text) for text in texts)
+    return texts
+
+
+def has_mermaid_block(card: dict[str, object]) -> bool:
+    return any(MERMAID_FENCE_RE.search(text) for text in _card_markdown_texts(card))
+
+
+def has_dot_block(card: dict[str, object]) -> bool:
+    return any(DOT_FENCE_RE.search(text) for text in _card_markdown_texts(card))
 
 
 def build_html(source: Path, text: str) -> str:
@@ -212,8 +224,14 @@ def build_html(source: Path, text: str) -> str:
         f'\n  <script nonce="{nonce}">{inline_script(vendor_text(web_assets.MERMAID_JS))}</script>'
         if has_mermaid_block(card) else ""
     )
+    has_dot = has_dot_block(card)
+    viz_script = (
+        f'\n  <script nonce="{nonce}">{inline_script(vendor_text(web_assets.VIZ_JS))}</script>'
+        if has_dot else ""
+    )
+    wasm_csp = " 'wasm-unsafe-eval'" if has_dot else ""
     return HTML_TEMPLATE.format(
-        nonce=nonce, base_uri=html.escape(base_uri, quote=True), title=html.escape(title),
+        nonce=nonce, wasm_csp=wasm_csp, base_uri=html.escape(base_uri, quote=True), title=html.escape(title),
         heading="<h1>" + html.escape(title) + "</h1>" if is_card else "",
         metadata=render_metadata(properties, is_card=is_card), card_json=safe_json(card),
         renderer_js="\n".join((APP_ROOT / "tools/web/js" / name).read_text(encoding="utf-8")
@@ -224,6 +242,7 @@ def build_html(source: Path, text: str) -> str:
         katex_js=inline_script(vendor_text(web_assets.KATEX_JS)),
         katex_auto_render_js=inline_script(vendor_text(web_assets.KATEX_AUTO_RENDER_JS)),
         mermaid_script=mermaid_script,
+        viz_script=viz_script,
     )
 
 

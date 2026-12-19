@@ -248,6 +248,7 @@ print(json.dumps({'body': payload['body'], 'hash': payload['content_hash'], 'exp
                 "dompurify": "3.2.6",
                 "katex": "0.16.10",
                 "mermaid": "13.0.0",
+                "viz": "3.32.0",
             },
         )
         listed = set()
@@ -1877,11 +1878,24 @@ taskweb.serve_dashboard(taskweb.Workspace.resolve(), '127.0.0.1', 0, no_open=Tru
         self.assertIn('const MERMAID_SCRIPT_URL = "/vendor/mermaid/dist/mermaid.min.js";', rendered)
         self.assertNotIn('<script defer src="/vendor/mermaid/', rendered)
         self.assertIn("function renderMermaidBlocks(root)", rendered)
+        self.assertIn("function renderDiagramBlocks(root)", rendered)
         self.assertIn('securityLevel: "strict"', rendered)
         self.assertIn("suppressErrorRendering: true", rendered)
         self.assertIn(".mt-preview .mt-mermaid", rendered)
-        self.assertGreaterEqual(rendered.count("renderMermaidBlocks($el)"), 5)
+        self.assertGreaterEqual(rendered.count("renderDiagramBlocks($el)"), 5)
         self.assertIsNotNone(taskweb.vendor_file("/vendor/mermaid/dist/mermaid.min.js"))
+
+    def test_dot_lazy_loading_and_preview_hooks(self) -> None:
+        self.render_dashboard()
+        rendered = self.output.read_text(encoding="utf-8")
+        self.assertIn('const VIZ_SCRIPT_URL = "/vendor/viz/dist/viz-global.js";', rendered)
+        self.assertNotIn('<script defer src="/vendor/viz/', rendered)
+        self.assertIn("function renderDotBlocks(root)", rendered)
+        self.assertIn("function renderDiagramBlocks(root)", rendered)
+        self.assertIn('USE_PROFILES: { svg: true, svgFilters: true }', rendered)
+        self.assertIn(".mt-preview .mt-dot", rendered)
+        self.assertGreaterEqual(rendered.count("renderDiagramBlocks($el)"), 5)
+        self.assertIsNotNone(taskweb.vendor_file("/vendor/viz/dist/viz-global.js"))
 
     def test_base_uri_and_renderer_hooks_present(self) -> None:
         self.render_dashboard()

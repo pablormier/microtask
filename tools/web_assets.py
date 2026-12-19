@@ -19,6 +19,7 @@ KATEX_CSS = VENDOR_URL + "katex/dist/katex.min.css"
 KATEX_JS = VENDOR_URL + "katex/dist/katex.min.js"
 KATEX_AUTO_RENDER_JS = VENDOR_URL + "katex/dist/contrib/auto-render.min.js"
 MERMAID_JS = VENDOR_URL + "mermaid/dist/mermaid.min.js"
+VIZ_JS = VENDOR_URL + "viz/dist/viz-global.js"
 
 VENDOR_CONTENT_TYPES = {
     ".css": "text/css; charset=utf-8",

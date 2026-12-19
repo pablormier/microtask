@@ -2,7 +2,7 @@
 name: microtask
 description: Operate microtask's deterministic CLI to capture, find, edit, organize, time, claim, and synchronize tasks and notes in a selected workspace. Use for task and note operations, not application development.
 metadata:
-  version: "1.0.2"
+  version: "1.0.3"
 ---
 
 # Operate microtask
@@ -30,6 +30,11 @@ A card is a task (work) or a note (reference). Its properties live in
 frontmatter, which the CLI writes; you supply only the Markdown body, which has
 no required sections or special headings. A clear task can have an empty body.
 `next_action` is optional and should not repeat the title.
+
+For diagrams—used when requested or when a visual genuinely clarifies structure
+or flow, not by default—prefer a `mermaid` fenced block; use Graphviz (`dot`, or
+`neato`/`circo` for non-hierarchical graphs) only when the layout needs richer
+features such as port-level record tables, nested clusters, or complex routing.
 
 Organize with `topic`, a `/`-separated path such as `learning/rust`. Reuse
 topics from `mt topic list --paths`, and never invent topics, projects, or dates.
